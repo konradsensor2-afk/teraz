@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NORSOK</title>
+<meta name="theme-color" content="#0b3d2e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+/* VOICE: stół kasynowy – elegancki, czytelny, bez animacji tła
+   IDEA: pulpit tradera na zielonym suknie ze złotymi przyciskami i żetonami
+   PICTURE: tabela instrumentów + wykres z ▲▼, dziennik Kupiłem/Sprzedałem/Czekam
+   COLOUR and TYPE: sukno #0b3d2e, złoto #f2cf6b, krem #f7ecd0, czerwień #c8323c; Georgia + Segoe UI
+   LAYOUT: baner, zakładki giełd, kategorie, panel, tabela | wykres+statystyki+skarbiec, dziennik */
+:root{color-scheme:dark;--bg:#0b3d2e;--felt:#0e2f24;--felt2:#14402f;--ink:#f7ecd0;--mut:#b9c9a8;--gold:#f2cf6b;--gold2:#e3b64a;--goldD:#8a6d1f;--grn:#27b36b;--red:#c8323c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:10px max(2vw,10px) 30px}
+.cb{position:relative;font:700 14px "Segoe UI",sans-serif;cursor:pointer;border:2px solid var(--gold);border-radius:12px;padding:9px 16px;min-height:42px;color:var(--ink);background:#1c5b45;box-shadow:1px 3px 0 #04140e;text-shadow:1px 1px 0 #000;overflow:hidden}
+.cb::before{content:"";position:absolute;left:4px;right:6px;top:3px;height:45%;border-radius:8px;background:rgba(255,255,255,.2);pointer-events:none}
+.cb:hover{filter:brightness(1.15)}.cb:active{transform:translateY(1px);box-shadow:1px 1px 0 #04140e}
+.cb:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.gold{background:var(--gold2);color:#2a1d04;text-shadow:none}.green{background:var(--grn)}.red{background:var(--red)}.felt{background:var(--felt2)}
+input,select{font:inherit;font-size:16px;background:#082a20;color:var(--ink);border:1px solid var(--goldD);padding:7px 9px;min-height:40px;width:100%}
+label{font-size:13px;color:var(--mut);display:block}
+.panel{background:var(--felt);border:1px solid var(--goldD);padding:12px}
+.mut{color:var(--mut);font-size:13px}.up{color:var(--grn)}.dn{color:#ff7a82}.gd{color:var(--gold)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.login{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:24px 14px}
+.lbox{width:min(440px,100%);border:3px solid var(--gold);background:linear-gradient(#0d4433,#0e2f24);padding:20px;border-radius:16px;box-shadow:0 6px 0 #04140e}
+.lbox h1{margin:0;font:700 34px/1 Georgia,serif;color:var(--gold);text-shadow:2px 2px 0 #000}
+.lbox .cb{width:100%;margin-top:8px}.lbox label{margin-top:8px}
+</style>
+<div class="login" id="login">
+ <div class="lbox">
+  <div style="display:flex;align-items:center;gap:10px"><img src="icons/icon-192.png" width="52" height="52" alt="" onerror="this.src='ikona_norsok.png';this.onerror=null"><div><h1>NORSOK</h1><div style="font-size:12px;font-weight:700">♠ KRAKEN ♦ BINANCE ♥ TRADING 212 ♣</div></div></div>
+  <div style="height:3px;background:var(--gold);margin:12px 0"></div>
+  <div id="lMain">
+   <label for="lAcc">Konto</label><select id="lAcc"></select>
+   <label for="lPw">Hasło (puste dla gościa)</label><input id="lPw" type="password" autocomplete="current-password">
+   <button class="cb gold" id="lGo">🔓 ZALOGUJ</button>
+   <button class="cb felt" id="lNewBtn">➕ UTWÓRZ KONTO</button>
+   <button class="cb felt" id="lImpBtn">👥 WCZYTAJ WSPÓŁDZIELONE KONTO</button>
+  </div>
+  <div id="lNew" hidden>
+   <label for="nLogin">Login (3–30 znaków)</label><input id="nLogin" autocomplete="username">
+   <label for="nPw1">Hasło (min. 4 znaki)</label><input id="nPw1" type="password" autocomplete="new-password">
+   <label for="nPw2">Powtórz hasło</label><input id="nPw2" type="password" autocomplete="new-password">
+   <button class="cb gold" id="nOk">✔ UTWÓRZ I ZALOGUJ</button><button class="cb felt" data-back>← Wróć</button>
+  </div>
+  <div id="lImp" hidden>
+   <label for="iCode">Wklej kod konta (NORSOK1:…) albo wybierz plik .norsok</label>
+   <textarea id="iCode" rows="4" style="width:100%;background:#082a20;color:var(--ink);border:1px solid var(--goldD);font:12px monospace"></textarea>
+   <input id="iFile" type="file" accept=".norsok,.json,.txt" style="margin-top:6px">
+   <button class="cb gold" id="iOk">Wczytaj konto</button><button class="cb felt" data-back>← Wróć</button>
+  </div>
+  <div class="err" id="lErr" style="margin-top:8px"></div>
+  <p class="mut" style="margin-top:8px">Konta i dane są zapisane w tym urządzeniu. Hasło jest przechowywane tylko jako skrót. Wersja DEMO – bez prawdziwych zleceń.</p>
+ </div>
+</div>
+<div class="wrap">
+
+<style>
+.ban{position:relative;display:flex;align-items:center;gap:12px;padding:12px 16px;border:3px solid var(--gold);background:linear-gradient(#0d4433,#11533e 40%,#072419)}
+.ban::after{content:"";position:absolute;inset:4px;border:1px solid #6e5416;pointer-events:none}
+.ban h1{margin:0;font:700 34px/1 Georgia,serif;color:var(--gold);text-shadow:2px 2px 0 #000}
+.ban .s{font-size:12px;font-weight:700;margin-top:4px}
+.ban .sp{flex:1}.chips{display:flex}
+.chip{width:38px;height:38px;border-radius:50%;border:2px solid var(--ink);margin-left:-4px;box-shadow:0 3px 0 #03120c;background-image:repeating-conic-gradient(var(--ink) 0 7deg,transparent 7deg 45deg);position:relative}
+.chip::after{content:"";position:absolute;inset:7px;border-radius:50%;border:1px solid var(--ink)}
+.demo{font:700 12px "Segoe UI";background:var(--red);color:#fff;padding:5px 10px;border-radius:8px;border:2px solid var(--gold)}
+@media(max-width:640px){.ban{flex-wrap:wrap}.chips{display:none}.ban h1{font-size:28px}}
+</style>
+<header class="ban">
+  <svg width="50" height="50" viewBox="0 0 64 64" aria-hidden="true"><rect x="2" y="2" width="60" height="60" rx="13" fill="#06141a" stroke="#20d6c2" stroke-width="3"/><path d="M16 50V14h8l16 22V14h8v36h-8L24 28v22z" fill="#20d6c2"/><path d="M10 45l12-6 7 3 11-13 12-8" fill="none" stroke="#06141a" stroke-width="7" stroke-linejoin="round"/><path d="M10 45l12-6 7 3 11-13 12-8" fill="none" stroke="#35d68a" stroke-width="3.5" stroke-linejoin="round"/><path d="M55 18l-9 1 6 7z" fill="#35d68a"/></svg>
+  <div><h1>NORSOK</h1><div class="s">♠ KRAKEN ♦ BINANCE ♥ TRADING 212 ♣</div></div>
+  <div class="sp"></div>
+  <span class="demo" id="netBadge">DEMO • CENY SYMULOWANE</span>
+  <button class="cb felt" id="accBtn">👥 <span id="accName">Konto</span></button>
+  <button class="cb felt" id="waBtn">📱 WhatsApp</button>
+  <div class="chips" aria-hidden="true"><span class="chip" style="background-color:#c8323c"></span><span class="chip" style="background-color:#1d3f8a"></span><span class="chip" style="background-color:#111"></span><span class="chip" style="background-color:#e3b64a"></span></div>
+</header>
+
+<style>
+.tabs,.cats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px}
+.tabs .cb{font:700 16px Georgia,serif;border-radius:14px;padding:11px 4px}
+.tabs .cb[aria-selected=true],.cats .cb[aria-pressed=true]{background:#c9962e;color:#2a1d04;text-shadow:none}
+.line{height:3px;background:var(--gold);margin:8px 0}
+.cats{margin:4px 0}.cats .cb{padding:6px;min-height:38px;border-radius:10px}
+</style>
+<nav class="tabs" role="tablist">
+  <button class="cb felt" role="tab" data-tab="kraken">♠ KRAKEN</button>
+  <button class="cb felt" role="tab" data-tab="binance">♦ BINANCE</button>
+  <button class="cb felt" role="tab" data-tab="t212">♥ TRADING 212</button>
+</nav>
+<div class="line"></div>
+
+<style>
+.title{font-size:21px;font-weight:700;color:var(--gold2);margin:2px 0}
+.info{margin:2px 0 8px;font-size:13px;color:var(--mut);max-width:950px}.info.warn{color:#ffb4bd}
+.ctrl{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;align-items:end}
+.row{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px;align-items:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:8px;margin-top:8px}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;background:#0a2a1f}
+.tbl th{text-align:left;color:var(--gold);background:var(--felt2);padding:7px;font-size:12px}
+.tbl td{padding:7px;border-bottom:1px solid var(--felt2);white-space:nowrap}.r{text-align:right!important}
+.tbl tbody tr{cursor:pointer}.tbl tbody tr:hover{background:#174a37}.tbl tr.sel{background:#7a5c12}
+.scroll{overflow:auto;max-height:330px}.empty{padding:18px;color:var(--mut);text-align:center;white-space:normal!important}
+.status{margin-top:6px;font-size:14px;min-height:22px;font-weight:600}
+.chart{height:150px;margin-top:4px;background:#0a2a1f;border:1px solid var(--goldD);position:relative}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+.kv{display:flex;justify-content:space-between;padding:3px 0;font-size:14px}
+.sh{font-size:12px;font-weight:700;color:var(--gold);margin-top:8px}
+.chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--ink)}.chk input{width:20px;min-height:20px}
+</style>
+<main id="exView" hidden>
+  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px"><span class="gd" style="font:700 22px Georgia" id="exSuit">♠</span><span style="font:700 20px Georgia" id="exName">KRAKEN</span><span class="gd" style="font:700 20px Georgia">AUTOBOT</span><span class="mut" id="exTitle" style="font-weight:700"></span>
+    <span style="margin-left:auto" class="demo" id="exMode">DEMO</span><span class="mut" id="exLive" style="background:#1c5b45;padding:3px 8px;border-radius:6px">● CENY • —</span></div>
+  <p class="info" id="exInfo"></p>
+  <section class="panel">
+    <div class="row" style="margin-top:0"><span class="mut">TRYB</span><button class="cb gold" id="mDemo">DEMO (symulacja)</button><button class="cb felt" id="mLive">LIVE (prawdziwe pieniądze)</button>
+      <button class="cb felt" id="exReset">↺ Resetuj konto DEMO</button>
+      <label for="mkt" class="mut" style="display:inline">RYNEK</label><select id="mkt" style="width:auto;min-width:210px"><option value="crypto">CRYPTO (Bitcoin i inne)</option><option value="etf">ETF</option><option value="cfd">CFD / KONTRAKTY</option></select></div>
+    <div id="keyBox" hidden style="margin-top:8px">
+      <div class="ctrl"><div><label for="kKey">API Key</label><input id="kKey" autocomplete="off" spellcheck="false"></div>
+        <div><label for="kSec">API Secret / Private Key</label><input id="kSec" type="password" autocomplete="off" spellcheck="false"></div></div>
+      <div class="row"><span class="chk"><input type="checkbox" id="kRem" checked> Zapamiętaj klucze na tym telefonie</span><button class="cb gold" id="kSave">💾 Zapisz klucze</button><button class="cb felt" id="kShow">Pokaż</button></div>
+      <div class="mut" id="kInfo"></div>
+    </div>
+    <div class="row"><button class="cb felt" id="walletBtn">ODCZYTAJ PORTFEL</button><button class="cb gold" id="autoBtn">URUCHOM BOTA</button></div>
+    <div class="mut" id="exWallet" style="margin-top:4px">Portfel: wersja DEMO – kliknij „Odczytaj portfel”, żeby zobaczyć saldo DEMO.</div>
+    <div hidden><div class="cats" id="cats"><button class="cb felt" data-cat="crypto">CRYPTO</button><button class="cb felt" data-cat="etf">ETF</button><button class="cb felt" data-cat="cfd">CFD</button></div>
+      <input id="amt" type="number"><input id="tp" type="number"><input id="sl" type="number"><input id="itv" type="number"></div>
+  </section>
+  <div class="cards" style="margin-top:8px">
+    <div class="panel card"><div class="l">WARTOŚĆ KONTA</div><div class="v" id="cTotal">—</div><div class="mut" id="cTotalS">DEMO</div></div>
+    <div class="panel card"><div class="l">ZYSK DZISIAJ</div><div class="v" id="cDay">—</div><div class="mut" id="cDayS"></div></div>
+    <div class="panel card"><div class="l">SKARBIEC</div><div class="v gd" id="cVault">—</div><div class="mut" id="cVaultS">DEMO</div></div>
+    <div class="panel card"><div class="l">NASTĘPNE SPRAWDZENIE</div><div class="v" id="cAuto">—</div><div class="mut" id="cAutoS">bot zatrzymany</div></div>
+  </div>
+  <div class="sec">RYNEK NA ŻYWO / OBSERWOWANE INSTRUMENTY</div>
+  <div class="slider"><button class="cb felt arrow" data-strip="exTiles" data-d="-1" aria-label="W lewo">◀</button><div class="strip" id="exTiles"></div><button class="cb felt arrow" data-strip="exTiles" data-d="1" aria-label="W prawo">▶</button></div>
+  <div class="panel" id="catalog" hidden style="margin-top:8px">
+    <div class="row" style="margin-top:0"><b class="gd">+ WYBIERZ INSTRUMENTY</b><input id="q" type="search" placeholder="Szukaj: BTC, złoto, SPY" style="max-width:260px">
+      <span class="chk" id="tradfiWrap"><input type="checkbox" id="tradfi" checked> Tylko surowce / indeksy / akcje</span>
+      <button class="cb gold" id="watchBtn">★ OBSERWUJ</button><button class="cb felt" id="refreshBtn">Odśwież kursy</button><button class="cb felt" id="catClose">✕ Zamknij</button></div>
+    <div class="scroll" style="margin-top:6px"><table class="tbl"><thead><tr><th>INSTRUMENT</th><th>RODZAJ</th><th class="r">CENA</th><th class="r">ZMIANA</th></tr></thead><tbody id="exRows"></tbody></table></div>
+  </div>
+  <div class="sec">OTWARTE POZYCJE</div>
+  <div class="panel scroll"><table class="tbl"><thead><tr><th>INSTRUMENT</th><th class="r">KWOTA</th><th class="r">ŚR. CENA</th><th class="r">CENA</th><th class="r">WYNIK</th><th>STATUS</th></tr></thead><tbody id="exPosT"></tbody></table></div>
+  <div class="status" id="exStatus" hidden>Czekam – zaznacz instrument.</div>
+  <section class="panel" style="margin-top:8px">
+    <div class="ctrl">
+      <div><label>Zlecenie – instrument</label><div id="oSym" style="font-weight:700;min-height:40px;display:flex;align-items:center">—</div></div>
+      <div><label for="oQty">Ilość</label><input id="oQty" type="number" min="0" step="any" inputmode="decimal" placeholder="np. 0.001"></div>
+      <div><label for="oCash">Za ile (USD)</label><input id="oCash" type="number" min="0" step="any" inputmode="decimal" value="20"></div>
+    </div>
+    <div class="row"><button class="cb green" id="oBuy">KUP</button><button class="cb red" id="oSell">SPRZEDAJ</button><button class="cb felt" id="oAll">Cała pozycja</button><span class="mut" id="oInfo"></span></div>
+  </section>
+  <div class="row">
+    <button class="cb gold" id="brainBtn">🧠 NAUKA I PAMIĘĆ</button><button class="cb felt" id="unwatchBtn">✕ USUŃ Z OBSERWOWANYCH</button><button class="cb felt" data-acc>👥 KONTO</button>
+  </div>
+  <div class="row">
+    <button class="cb green" id="buyBtn" hidden>KUP</button><button class="cb red" id="sellBtn" hidden>SPRZEDAJ</button><button class="cb gold" id="stratBtn">🎯 Gotowe strategie</button>
+    <button class="cb felt" id="setBtn">⚙ Ustawienia strategii</button><button class="cb felt" id="catBtn">+ Wybierz instrumenty</button><button class="cb felt" id="vaultBtn">Wypłaciłem ze skarbca</button>
+    <button class="cb felt" id="statBtn">📊 Statystyki</button><button class="cb felt" data-wa>📱 SMS / WhatsApp</button><button class="cb felt" id="stopBtn" hidden>■ STOP</button>
+  </div>
+</main>
+
+<style>
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.card .l{font-size:12px;color:var(--mut)}.card .v{font-size:clamp(18px,2.4vw,24px);font-weight:700}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-top:8px}
+.tile .h{display:flex;justify-content:space-between;font-weight:700}
+.slider{display:flex;align-items:stretch;gap:6px}
+.strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;flex:1;min-width:0;padding-bottom:4px}
+.strip>.tile{flex:0 0 calc((100% - 20px)/3);min-width:230px;scroll-snap-align:start}
+.arrow{flex:0 0 auto;min-width:40px;padding:0 8px}
+@media(max-width:640px){.strip>.tile{flex-basis:82%;min-width:0}.arrow{display:none}}
+#exView .tiles{margin-top:4px}.tile svg{width:100%;height:54px;display:block;margin-top:4px}
+.sec{font-size:13px;font-weight:700;color:var(--gold);margin:12px 0 4px}
+</style>
+<main id="t212View" hidden>
+  <div class="title">TRADING 212 • AUTOBOT</div>
+  <p class="info" id="tInfo">DEMO: konto 24/7 na symulowanych cenach. LIVE: prawdziwe zlecenia na Twoim koncie Trading 212.</p>
+  <section class="panel">
+    <div class="row" style="margin-top:0"><span class="mut">TRYB</span><button class="cb gold" id="tmDemo">DEMO (symulacja)</button><button class="cb felt" id="tmLive">LIVE (prawdziwe pieniądze)</button><button class="cb felt" id="tWallet">ODCZYTAJ PORTFEL</button></div>
+    <div id="tKeyBox" hidden style="margin-top:8px">
+      <div class="ctrl"><div><label for="tKey">Trading 212 API Key</label><input id="tKey" autocomplete="off" spellcheck="false"></div>
+        <div><label for="tSec">Trading 212 API Secret</label><input id="tSec" type="password" autocomplete="off" spellcheck="false"></div></div>
+      <div class="row"><span class="chk"><input type="checkbox" id="tRem" checked> Zapamiętaj klucze na tym telefonie</span><button class="cb gold" id="tkSave">💾 Zapisz klucze</button></div>
+    </div>
+    <div class="mut" id="tWalletTxt" style="margin-top:4px"></div>
+  </section>
+  <div class="cards">
+    <div class="panel card"><div class="l">WARTOŚĆ KONTA</div><div class="v" id="tTotal"></div></div>
+    <div class="panel card"><div class="l">ZYSK DZISIAJ</div><div class="v" id="tDay"></div></div>
+    <div class="panel card"><div class="l">SKARBIEC</div><div class="v gd" id="tRes"></div></div>
+    <div class="panel card"><div class="l">NASTĘPNE SPRAWDZENIE</div><div class="v" id="tBot">—</div></div>
+  </div>
+  <div class="sec">RYNEK NA ŻYWO / OBSERWOWANE INSTRUMENTY</div>
+  <div class="slider"><button class="cb felt arrow" data-strip="tiles" data-d="-1" aria-label="W lewo">◀</button><div class="strip" id="tiles"></div><button class="cb felt arrow" data-strip="tiles" data-d="1" aria-label="W prawo">▶</button></div>
+  <div class="sec">OTWARTE POZYCJE</div>
+  <div class="panel scroll"><table class="tbl"><thead><tr><th>SPÓŁKA</th><th class="r">ILOŚĆ</th><th class="r">ŚR. CENA</th><th class="r">CENA</th><th class="r">WYNIK</th></tr></thead><tbody id="tPos"></tbody></table></div>
+  <section class="panel" style="margin-top:8px">
+    <div class="ctrl">
+      <div><label for="tSym">Instrument</label><select id="tSym"></select></div>
+      <div><label for="tQty">Ilość</label><input id="tQty" type="number" min="0.01" step="any" inputmode="decimal" value="1"></div>
+      <div><label for="tCash">Za ile (USD)</label><input id="tCash" type="number" min="0" step="any" inputmode="decimal"></div>
+      <div><label for="tTp">Take Profit %</label><input id="tTp" type="number" step="0.1" value="3"></div>
+      <div><label for="tSl">Stop Loss %</label><input id="tSl" type="number" step="0.1" value="2"></div>
+      <div><label for="tRsv">Skarbiec % zysku</label><input id="tRsv" type="number" step="1" value="20"></div>
+    </div>
+    <div class="row"><button class="cb green" id="tBuy">KUP</button><button class="cb red" id="tSell">SPRZEDAJ</button><button class="cb gold" id="tBotBtn">▶ URUCHOM BOTA</button><button class="cb felt" id="tReset">↺ Reset DEMO</button></div>
+    <div class="status" id="tStatus"></div>
+  </section>
+</main>
+
+<style>
+.log{margin-top:4px;background:#08241b;border:1px solid var(--goldD);font:13px/1.5 Consolas,ui-monospace,monospace;padding:8px;height:170px;overflow:auto}
+.log .buy,.log .sell{color:var(--grn)}.log .loss{color:#ff7a82}.log .wait{color:var(--gold)}
+dialog{background:#0e2f24;color:var(--ink);border:3px solid var(--gold);max-width:560px;width:calc(100% - 24px);padding:16px;border-radius:14px}
+dialog::backdrop{background:rgba(0,0,0,.65)}dialog h2{margin:0 0 6px;font:700 20px Georgia,serif;color:var(--gold)}
+.fgrid{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:6px 10px;align-items:center;font-size:14px}
+.err{color:#ff7a82;font-size:13px;min-height:18px}
+pre.brain{white-space:pre-wrap;background:#08241b;border:1px solid var(--goldD);padding:8px;max-height:300px;overflow:auto;font-size:12px}
+</style>
+<div class="sec">📖 DZIENNIK – Kupiłem • Sprzedałem • Czekam</div>
+<div class="log" id="log" aria-live="polite"></div>
+<p class="mut">DEMO nie wysyła zleceń. LIVE wysyła prawdziwe zlecenia rynkowe na giełdę za Twoje pieniądze (w aplikacji NORSOK na Androida). Nauka bota to statystyka z przeszłości, a nie gwarancja zysku.</p>
+
+<dialog id="setDlg">
+  <h2 id="setTitle">⚙ Ustawienia</h2>
+  <p class="mut">Każda kategoria (Crypto, ETF, CFD) na każdej giełdzie ma swoje osobne ustawienia.</p>
+  <div class="fgrid" id="setGrid"></div>
+  <label class="chk" style="margin-top:8px"><input type="checkbox" id="sTrend"> Kupuj tylko, gdy cena jest powyżej średniej</label>
+  <label class="chk"><input type="checkbox" id="sLearn"> 🧠 Nauka bota – sam dobiera próg wejścia i omija bardzo niespokojny rynek</label>
+  <label class="chk"><input type="checkbox" id="sSound"> 🔔 Sygnał dźwiękowy przy sprzedaży z zyskiem</label>
+  <label class="chk"><input type="checkbox" id="sFuse"> 🛡 Bezpieczniki (limity strat, przerwy, filtr trendu) – domyślnie WYŁĄCZONE</label>
+  <p class="mut" style="color:#ffb4bd">Dźwignia działa tylko na kontraktach (CFD). Przy 10× ruch ceny o 1% to 10% zysku lub straty kwoty, a na prawdziwej giełdzie duży ruch może zlikwidować pozycję.</p>
+  <div class="err" id="setErr"></div>
+  <div class="row"><button class="cb gold" id="setSave">ZAPISZ</button><button class="cb felt" id="setOwn">💾 Zapisz jako własną strategię</button><button class="cb felt" id="setClose">Zamknij</button></div>
+  <div id="ownName" hidden style="margin-top:8px"><label for="ownIn">Nazwa strategii</label><input id="ownIn" placeholder="Moja na bitcoina"><div class="row"><button class="cb gold" id="ownOk">Zapisz strategię</button></div></div>
+</dialog>
+
+<dialog id="stratDlg"><h2>🎯 Gotowe strategie</h2><p class="mut" id="stratInfo"></p>
+  <label for="strat">Strategia</label><select id="strat"></select>
+  <p class="mut">Strategia ustawia Take Profit, Stop Loss, interwał i próg wejścia. Nie przewiduje rynku ani nie gwarantuje zysku.</p>
+  <div class="row"><button class="cb felt" id="stratClose">Zamknij</button></div></dialog>
+
+<dialog id="brainDlg"><h2>🧠 Nauka bota i pamięć ruchów</h2><pre class="brain" id="brainTxt"></pre>
+  <div class="row"><button class="cb gold" id="brainFile">📄 Plik schematów</button><button class="cb felt" id="brainCopy">Kopiuj</button><button class="cb red" id="brainReset">Wyzeruj naukę</button><button class="cb felt" id="brainClose">Zamknij</button></div><div class="mut" id="brainMsg"></div></dialog>
+
+<dialog id="accDlg"><h2>👥 Konto</h2><p class="mut" id="accInfo"></p>
+  <p class="mut">Współdzielenie: „Kod konta” zawiera ustawienia, strategie, pamięć ruchów, naukę i skarbiec. Wklej go na innym telefonie lub komputerze przy logowaniu („Wczytaj współdzielone konto”) i wpisz hasło.</p>
+  <textarea id="accCode" readonly rows="4" style="width:100%;background:#082a20;color:var(--ink);border:1px solid var(--goldD);font:12px monospace" hidden></textarea>
+  <div class="row"><button class="cb gold" id="accExport">📤 Kod konta (współdziel)</button><button class="cb felt" id="accCopy" hidden>Kopiuj kod</button><button class="cb felt" id="accFile" hidden>Pobierz plik .norsok</button></div>
+  <div class="row"><button class="cb red" id="accLogout">🚪 Wyloguj / zmień konto</button><button class="cb felt" id="accClose">Zamknij</button></div><div class="mut" id="accMsg"></div></dialog>
+
+<dialog id="vaultDlg"><h2>💸 Wypłata ze skarbca</h2><p class="mut" id="vaultInfo"></p>
+  <label for="vaultIn">Kwota</label><input id="vaultIn" type="number" min="0.01" step="0.01"><div class="err" id="vaultErr"></div>
+  <div class="row"><button class="cb gold" id="vaultOk">Zapisz wypłatę</button><button class="cb felt" id="vaultClose">Zamknij</button></div></dialog>
+
+<dialog id="waDlg">
+  <h2>📱 Powiadomienia WhatsApp</h2>
+  <p class="mut">Wiadomość przy Kupiłem / Sprzedałem. Darmowy CallMeBot – tylko na Twój numer.</p>
+  <ol class="mut" style="padding-left:18px"><li>Na callmebot.com → „Free WhatsApp API” dodaj numer bota do kontaktów.</li><li>Wyślij mu: I allow callmebot to send me messages</li><li>Bot odeśle klucz API – wpisz go poniżej.</li></ol>
+  <label for="waPhone">Twój numer WhatsApp</label><input id="waPhone" placeholder="+48500600700">
+  <label for="waKey" style="margin-top:6px">Klucz API CallMeBot</label><input id="waKey" placeholder="123456">
+  <label class="chk" style="margin-top:8px"><input type="checkbox" id="waOn"> Włącz powiadomienia</label>
+  <div class="err" id="waErr"></div>
+  <div class="row"><button class="cb green" id="waTest">Test</button><button class="cb gold" id="waSave">Zapisz</button><button class="cb felt" id="waClose">Zamknij</button></div>
+</dialog>
+
+</div>
+<script>
+/* ======================= KONTA: utwórz / zaloguj / współdziel ======================= */
+function sha256(str){const K=[1116352408,1899447441,3049323471,3921009573,961987163,1508970993,2453635748,2870763221,3624381080,310598401,607225278,1426881987,1925078388,2162078206,2614888103,3248222580,3835390401,4022224774,264347078,604807628,770255983,1249150122,1555081692,1996064986,2554220882,2821834349,2952996808,3210313671,3336571891,3584528711,113926993,338241895,666307205,773529912,1294757372,1396182291,1695183700,1986661051,2177026350,2456956037,2730485921,2820302411,3259730800,3345764771,3516065817,3600352804,4094571909,275423344,430227734,506948616,659060556,883997877,958139571,1322822218,1537002063,1747873779,1955562222,2024104815,2227730452,2361852424,2428436474,2756734187,3204031479,3329325298];
+ const b=new TextEncoder().encode(str),l=b.length,n=((l+9+63)>>6)<<6,m=new Uint8Array(n);m.set(b);m[l]=128;const dv=new DataView(m.buffer);dv.setUint32(n-4,l*8>>>0);dv.setUint32(n-8,Math.floor(l/536870912));
+ let H=[1779033703,3144134277,1013904242,2773480762,1359893119,2600822924,528734635,1541459225];const W=new Uint32Array(64),r=(x,y)=>(x>>>y)|(x<<(32-y));
+ for(let o=0;o<n;o+=64){for(let i=0;i<16;i++)W[i]=dv.getUint32(o+i*4);for(let i=16;i<64;i++){const a=W[i-15],c=W[i-2];W[i]=(W[i-16]+(r(a,7)^r(a,18)^(a>>>3))+W[i-7]+(r(c,17)^r(c,19)^(c>>>10)))>>>0}
+  let[a,bb,c,d,e,f,g,h]=H;for(let i=0;i<64;i++){const t1=(h+(r(e,6)^r(e,11)^r(e,25))+((e&f)^(~e&g))+K[i]+W[i])>>>0,t2=((r(a,2)^r(a,13)^r(a,22))+((a&bb)^(a&c)^(bb&c)))>>>0;h=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=bb;bb=a;a=(t1+t2)>>>0}
+  H=H.map((x,i)=>(x+[a,bb,c,d,e,f,g,h][i])>>>0)}return H.map(x=>x.toString(16).padStart(8,'0')).join('')}
+const ACC_KEY='norsok_konta',GUEST='— gość (bez konta) —';
+const accs=()=>{try{return JSON.parse(localStorage.getItem(ACC_KEY)||'{}')}catch(e){return{}}};
+const saveAccs=a=>{try{localStorage.setItem(ACC_KEY,JSON.stringify(a))}catch(e){}};
+const hashPw=(pw,salt)=>{let h=salt+pw;for(let i=0;i<3000;i++)h=sha256(h+salt+pw);return h};
+const pfxOf=l=>l===GUEST?'norsokdemo_':'norsokdemo_'+l+'_';
+const okLogin=l=>/^[\p{L}\p{N} ._-]{3,30}$/u.test(l)&&!l.startsWith('.');
+const b64e=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+const b64d=t=>new TextDecoder().decode(Uint8Array.from(atob(t),c=>c.charCodeAt(0)));
+function exportAccount(login){const a=accs()[login],p=pfxOf(login),data={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(p)&&(login!==GUEST||!/^norsokdemo_.+_/.test(k.slice(p.length)+'x')||true))data[k.slice(p.length)]=localStorage.getItem(k)}
+  return 'NORSOK1:'+b64e(JSON.stringify({acc:{login,...a},data}))}
+function importAccount(code,overwrite){code=code.trim();if(code.startsWith('{'))code='NORSOK1:'+b64e(code);if(!code.startsWith('NORSOK1:'))throw new Error('To nie jest kod konta NORSOK.');
+  const o=JSON.parse(b64d(code.slice(8))),l=o.acc&&o.acc.login;if(!l||!okLogin(l)||!o.acc.hash||!o.acc.salt||typeof o.data!=='object')throw new Error('Uszkodzony kod konta.');
+  const A=accs();if(A[l]&&!overwrite)return{exists:l};A[l]={salt:o.acc.salt,hash:o.acc.hash};saveAccs(A);
+  for(const[k,v]of Object.entries(o.data)){if(/^[a-z0-9_]+$/i.test(k)&&typeof v==='string')try{localStorage.setItem(pfxOf(l)+k,v)}catch(e){}}return{login:l}}
+{
+ const q=s=>document.querySelector(s),err=t=>{q('#lErr').style.color='';q('#lErr').textContent=t};
+ const view=v=>{['#lMain','#lNew','#lImp'].forEach(x=>q(x).hidden=x!==v);err('')};
+ function fill(sel){const A=Object.keys(accs()).sort(),last=localStorage.getItem('norsok_ostatnie')||'';q('#lAcc').innerHTML=[...A,GUEST].map(a=>`<option>${a.replace(/[&<>"]/g,'')}</option>`).join('');q('#lAcc').value=sel||(A.includes(last)?last:(A[0]||GUEST))}
+ function enter(login){try{localStorage.setItem('norsok_ostatnie',login)}catch(e){}q('#login').hidden=true;main(pfxOf(login),login)}
+ fill();document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>view('#lMain'));
+ q('#lNewBtn').onclick=()=>{view('#lNew');q('#nLogin').focus()};q('#lImpBtn').onclick=()=>view('#lImp');
+ q('#lGo').onclick=()=>{const l=q('#lAcc').value;if(l===GUEST)return enter(l);const a=accs()[l];if(!a||hashPw(q('#lPw').value,a.salt)!==a.hash)return err('Złe hasło do konta „'+l+'”.');enter(l)};
+ q('#lPw').onkeydown=e=>{if(e.key==='Enter')q('#lGo').click()};
+ q('#nOk').onclick=()=>{const l=q('#nLogin').value.trim(),p1=q('#nPw1').value,p2=q('#nPw2').value,A=accs();
+   if(!okLogin(l))return err('Login: 3–30 znaków (litery, cyfry, spacja, . _ -).');if(A[l])return err('Takie konto już istnieje.');if(p1.length<4)return err('Hasło musi mieć co najmniej 4 znaki.');if(p1!==p2)return err('Hasła nie są takie same.');
+   const salt=sha256(Math.random()+':'+Date.now()).slice(0,32);A[l]={salt,hash:hashPw(p1,salt)};saveAccs(A);enter(l)};
+ let pending=null;
+ q('#iFile').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>{q('#iCode').value=t.trim()})};
+ q('#iOk').onclick=()=>{try{const r=importAccount(q('#iCode').value,pending===q('#iCode').value);if(r.exists){pending=q('#iCode').value;return err(`Konto „${r.exists}” już jest na tym urządzeniu. Kliknij „Wczytaj konto” jeszcze raz, aby je zastąpić.`)}
+   pending=null;view('#lMain');fill(r.login);q('#lErr').style.color='var(--grn)';q('#lErr').textContent=`Wczytano konto „${r.login}”. Wpisz jego hasło i zaloguj się.`}catch(e){err('Nie wczytano: '+e.message)}};
+ ['#nLogin','#nPw1','#nPw2','#lPw','#iCode'].forEach(s=>q(s).addEventListener('input',()=>err('')));
+}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+function main(PFX,LOGIN){
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const store={get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(PFX+k,JSON.stringify(v))}catch(e){}}};
+const fuses=()=>!!store.get('bezpieczniki',0);
+$('#accName').textContent=LOGIN===GUEST?'Gość':LOGIN;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f2=(x,d=2)=>Number(x).toLocaleString('pl-PL',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fp=x=>x>=1000?f2(x,2):x>=1?f2(x,3):f2(x,5);
+const hm=t=>new Date(t).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const today=()=>new Date().toLocaleDateString('pl-PL');
+
+/* ---------- dźwięk przy zysku ---------- */
+let actx=null;
+function winSound(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();const t0=actx.currentTime;
+  [784,988,1319,1568].forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();o.type='triangle';o.frequency.value=f;
+    g.gain.setValueAtTime(0.0001,t0+i*0.12);g.gain.exponentialRampToValueAtTime(0.25,t0+i*0.12+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t0+i*0.12+(i==3?0.35:0.11));
+    o.connect(g).connect(actx.destination);o.start(t0+i*0.12);o.stop(t0+i*0.12+0.4)})}catch(e){}}
+document.addEventListener('click',()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}},{once:true});
+
+/* ---------- dziennik + pamięć + WhatsApp ---------- */
+let moves=store.get('moves',[]);
+function tylko3(t){t=String(t).trim();const l=t.toLowerCase();if(/^(kupiłem|sprzedałem|czekam)/.test(l))return t;if(l.startsWith('straciłem'))return 'Sprzedałem ze stratą – '+t.slice(9).trim();return 'Czekam – '+t}
+const BLEDY=/b[łl][ąa]d|error|nie uda|nieudan|za ma[łl]o|nie masz|brak |nie mog|odrzuci|niespokojn|limit|schemat/i;
+function logLine(t,kind,time=Date.now()){t=tylko3(t);if(/^czekam/i.test(t)&&BLEDY.test(t))return;const d=document.createElement('div');d.className=kind;d.textContent=`[${hm(time)}] ${t}`;const L=$('#log');L.prepend(d);while(L.children.length>250)L.lastChild.remove()}
+let wa=store.get('wa',{phone:'',key:'',on:false});const waSent=[],waLast={};
+function waSend(t){return fetch('https://api.callmebot.com/whatsapp.php?'+new URLSearchParams({phone:wa.phone,text:t.slice(0,900),apikey:wa.key}),{mode:'no-cors'})}
+function say(t,kind='wait',notify=false){logLine(t,kind);if(!notify||!wa.on||!wa.phone||!wa.key)return;const n=Date.now(),k=t.slice(0,60);
+  while(waSent.length&&n-waSent[0]>3600e3)waSent.shift();if(waSent.length>=10||n-(waLast[k]||0)<600e3)return;waSent.push(n);waLast[k]=n;waSend('NORSOK • '+t).catch(()=>{})}
+function remember(m){m.t=Date.now();moves.push(m);if(moves.length>3000)moves=moves.slice(-3000);store.set('moves',moves)}
+$('#waBtn').onclick=()=>{$('#waPhone').value=wa.phone;$('#waKey').value=wa.key;$('#waOn').checked=wa.on;$('#waErr').textContent='';$('#waDlg').showModal()};
+$('#waClose').onclick=()=>$('#waDlg').close();
+function waRead(){const p=$('#waPhone').value.trim(),k=$('#waKey').value.trim();
+  if(!/^\+\d{8,15}$/.test(p)){$('#waErr').textContent='Wpisz numer w formacie +48500600700.';return null}
+  if(!k){$('#waErr').textContent='Wpisz klucz API z CallMeBot.';return null}$('#waErr').textContent='';return{phone:p,key:k,on:$('#waOn').checked}}
+['#waPhone','#waKey'].forEach(s=>$(s).addEventListener('input',()=>$('#waErr').textContent=''));
+$('#waSave').onclick=()=>{const v=waRead();if(!v)return;wa=v;store.set('wa',wa);say('Czekam – zapisałem ustawienia WhatsApp.');$('#waDlg').close()};
+$('#waTest').onclick=()=>{const v=waRead();if(!v)return;const o=wa;wa=v;waSend('NORSOK: test powiadomień').then(()=>{$('#waErr').textContent='Wysłano – sprawdź WhatsApp.'}).catch(()=>{$('#waErr').textContent='Ta strona nie może połączyć się z CallMeBot (otwórz plik z dysku lub GitHub Pages).'});wa=o};
+
+/* ---------- instrumenty ---------- */
+const I=(sym,kind,px,o={})=>({sym,kind,px,base:px,hist:[[Date.now(),px]],...o});
+const DATA={
+ kraken:{crypto:[I('BTC/USD','SPOT',90000,{k:'XBTUSD'}),I('ETH/USD','SPOT',3200,{k:'ETHUSD'}),I('SOL/USD','SPOT',150,{k:'SOLUSD'}),I('XRP/USD','SPOT',2.2,{k:'XRPUSD'}),I('ADA/USD','SPOT',0.7,{k:'ADAUSD'}),I('DOGE/USD','SPOT',0.18,{k:'XDGUSD'}),I('LINK/USD','SPOT',18,{k:'LINKUSD'}),I('LTC/USD','SPOT',90,{k:'LTCUSD'}),I('BTC/EUR','SPOT',83000,{k:'XBTEUR'})],
+  etf:[I('SPYx/USD','SPOT',680,{k:'SPYxUSD',tf:1}),I('QQQx/USD','SPOT',610,{k:'QQQxUSD',tf:1}),I('GLDx/USD','SPOT',380,{k:'GLDxUSD',tf:1}),I('SPYx perp','KONTRAKT',680,{kf:'PF_SPYXUSD',tf:1}),I('QQQx perp','KONTRAKT',610,{kf:'PF_QQQXUSD',tf:1}),I('GLDx perp','KONTRAKT',380,{kf:'PF_GLDXUSD',tf:1})],
+  cfd:[I('SPYx perp (S&P 500)','KONTRAKT',680,{kf:'PF_SPYXUSD',tf:1}),I('QQQx perp (Nasdaq 100)','KONTRAKT',610,{kf:'PF_QQQXUSD',tf:1}),I('GLDx perp (złoto)','KONTRAKT',380,{kf:'PF_GLDXUSD',tf:1}),I('NVDAx perp','KONTRAKT',180,{kf:'PF_NVDAXUSD',tf:1}),I('TSLAx perp','KONTRAKT',400,{kf:'PF_TSLAXUSD',tf:1}),I('BTC perp','KONTRAKT',90000,{kf:'PF_XBTUSD'}),I('ETH perp','KONTRAKT',3200,{kf:'PF_ETHUSD'})]},
+ binance:{crypto:[I('BTC/USDT','SPOT',90000,{b:'BTCUSDT'}),I('ETH/USDT','SPOT',3200,{b:'ETHUSDT'}),I('BNB/USDT','SPOT',650,{b:'BNBUSDT'}),I('SOL/USDT','SPOT',150,{b:'SOLUSDT'}),I('XRP/USDT','SPOT',2.2,{b:'XRPUSDT'}),I('ADA/USDT','SPOT',0.7,{b:'ADAUSDT'}),I('DOGE/USDT','SPOT',0.18,{b:'DOGEUSDT'}),I('LINK/USDT','SPOT',18,{b:'LINKUSDT'}),I('BTC/PLN','SPOT',330000,{b:'BTCPLN'})],
+  etf:[],
+  cfd:[I('Złoto XAU/USDT','KONTRAKT',4000,{bf:'XAUUSDT',tf:1}),I('Srebro XAG/USDT','KONTRAKT',50,{bf:'XAGUSDT',tf:1}),I('Ropa WTI CL/USDT','KONTRAKT',65,{bf:'CLUSDT',tf:1}),I('Ropa Brent BZ/USDT','KONTRAKT',69,{bf:'BZUSDT',tf:1}),I('Gaz NATGAS/USDT','KONTRAKT',3.5,{bf:'NATGASUSDT',tf:1}),I('NVDA/USDT','KONTRAKT',180,{bf:'NVDAUSDT',tf:1}),I('BTC/USDT perp','KONTRAKT',90000,{bf:'BTCUSDT'})]}};
+const INFO={crypto:['Kryptowaluty (Bitcoin i inne) na rynku SPOT.',''],etf:['ETF jako tokeny xStocks (SPYx, QQQx, GLDx na Kraken) i kontrakty śledzące ETF.',''],cfd:['Kraken i Binance nie mają klasycznych CFD – to kontrakty perpetual na surowce, indeksy, akcje i krypto. Mogą szybko przynieść duże straty.','warn']};
+const CATN={crypto:'CRYPTO (Bitcoin i inne)',etf:'ETF',cfd:'CFD / KONTRAKTY'};
+const EXN={kraken:'KRAKEN',binance:'BINANCE'};
+
+/* ---------- kursy: prawdziwe lub symulowane ---------- */
+let netOK=null;
+async function liveQuote(it){let url,pick;
+  if(it.b){url='https://api.binance.com/api/v3/ticker/price?symbol='+it.b;pick=j=>+j.price}
+  else if(it.bf){url='https://fapi.binance.com/fapi/v1/ticker/price?symbol='+it.bf;pick=j=>+j.price}
+  else if(it.k){url='https://api.kraken.com/0/public/Ticker?pair='+it.k;pick=j=>+Object.values(j.result)[0].c[0]}
+  else if(it.kf){url='https://futures.kraken.com/derivatives/api/v3/tickers';pick=j=>+j.tickers.find(t=>t.symbol===it.kf).last}
+  const c=new AbortController(),tm=setTimeout(()=>c.abort(),6000);try{const r=await fetch(url,{signal:c.signal});const v=pick(await r.json());if(!(v>0))throw 0;return v}finally{clearTimeout(tm)}}
+function setNet(ok){if(netOK===ok)return;netOK=ok;$('#netBadge').textContent=ok?'DEMO • KURSY NA ŻYWO':'DEMO • CENY SYMULOWANE'}
+function sim(it,vol=0.0016){return Math.max(it.px*(1+(Math.random()-0.5)*2*vol+(it.base-it.px)/it.base*0.002),1e-8)}
+function push(it,v){it.px=v;it.hist.push([Date.now(),v]);if(it.hist.length>240)it.hist.shift()}
+async function update(list){for(const it of list){let v=null;if(netOK!==false){try{v=await liveQuote(it);setNet(true)}catch(e){if(netOK===null)setNet(false)}}push(it,v??sim(it))}}
+
+/* ---------- ustawienia kategorii i strategie ---------- */
+const DEF={crypto:{amount:20,tp:1.5,sl:1.0,itv:15,entry:0.15,cooldown:0,max_trades:20,loss_limit:0,trend:0,trend_n:10,learn:1,reserve:20,sound:1,lev:1},
+  etf:{amount:50,tp:1.0,sl:0.7,itv:30,entry:0.10,cooldown:5,max_trades:10,loss_limit:0,trend:1,trend_n:10,learn:1,reserve:20,sound:1,lev:1},
+  cfd:{amount:20,tp:0.8,sl:0.6,itv:10,entry:0.10,cooldown:2,max_trades:15,loss_limit:0,trend:1,trend_n:8,learn:1,reserve:25,sound:1,lev:1}};
+let CS=store.get('cs',{}),OWN=store.get('own',{});
+const cs=(ex,cat)=>{const k=ex+':'+cat;CS[k]={...DEF[cat],...(CS[k]||{})};return CS[k]};
+const saveCS=()=>store.set('cs',CS);
+const STR={'Zrównoważona':{tp:1.5,sl:1.0,itv:15,entry:0.15},'Agresywna':{tp:1.0,sl:1.5,itv:5,entry:0.05},'Pasywna':{tp:3.0,sl:2.0,itv:60,entry:0.30},'Konserwatywna':{tp:2.0,sl:0.8,itv:30,entry:0.25},'Szybki handel':{tp:0.5,sl:0.4,itv:5,entry:0.08}};
+
+/* ---------- nauka bota ---------- */
+let BRAIN=store.get('brain',{});const CANDS=[0.5,1,1.5,2.5];
+const bd=k=>{const d=BRAIN[k]||(BRAIN[k]={vol:0,n:0,arms:{},pats:{},ver:2});if(d.ver!==2){d.arms={};d.ver=2}d.pats=d.pats||{};CANDS.forEach(c=>d.arms[c]=d.arms[c]||[0,0]);return d};
+const avgA=a=>a[0]?a[1]/a[0]:0;
+function pick(k,def){const d=bd(k);if(d.n<20||!d.vol)return{need:def,k:null};const a=d.arms,un=CANDS.filter(c=>a[c][0]<3);let c;
+  if(un.length&&Math.random()<0.5)c=un[Math.random()*un.length|0];else if(Math.random()<0.1)c=CANDS[Math.random()*CANDS.length|0];else c=CANDS.reduce((x,y)=>avgA(a[y])>avgA(a[x])?y:x);
+  return{need:Math.max(0.01,+(c*d.vol).toFixed(4)),k:c}}
+function patternOf(k,ps){if(ps.length<4)return'';const thr=Math.max(bd(k).vol*0.5,0.005);let o='';for(let i=ps.length-3;i<ps.length;i++){const ch=(ps[i]/ps[i-1]-1)*100;o+=ch>thr?'+':ch<-thr?'-':'='}return o}
+const pretty=p=>p.replace(/\+/g,'↑').replace(/-/g,'↓').replace(/=/g,'→');
+function patOk(k,p){if(!p)return true;const x=bd(k).pats[p];return !x||x[0]<4||x[1]/x[0]>=0}
+function patResult(k,p,pct){if(!p)return;const d=bd(k);const x=d.pats[p]||(d.pats[p]=[0,0]);x[0]++;x[1]+=pct;store.set('brain',BRAIN)}
+function schematy(){const L=['NORSOK – NAUCZONE SCHEMATY RYNKU (konto: '+LOGIN+')','Zapisano: '+new Date().toLocaleString('pl-PL'),'','Schemat = 3 ostatnie ruchy ceny przed zakupem: ↑ wzrost, ↓ spadek, → w bok.',''];
+  for(const k of Object.keys(BRAIN).sort()){const d=bd(k);L.push(`=== ${k} (odczytów: ${d.n}, średni ruch: ${d.vol.toFixed(3)}%)`);
+    const t=CANDS.filter(c=>d.arms[c][0]);if(t.length){const b=t.reduce((x,y)=>avgA(d.arms[y])>avgA(d.arms[x])?y:x);L.push(`  Najlepszy próg wejścia: ${b}× zmienność ≈ +${(b*d.vol).toFixed(3)}% (${d.arms[b][0]} transakcji, średnio ${avgA(d.arms[b]).toFixed(2)}%)`)}
+    const P=Object.entries(d.pats).sort((x,y)=>avgA(y[1])-avgA(x[1]));if(!P.length)L.push('  Schematy: jeszcze brak zakończonych transakcji.');
+    P.forEach(([p,a])=>{const v=avgA(a);L.push(`  ${pretty(p)}  ${p}  prób: ${a[0]}  średnio: ${v>=0?'+':''}${v.toFixed(2)}%  → ${v>0&&a[0]>=3?'DOBRY':v<0&&a[0]>=4?'UNIKAM':a[0]<3?'za mało danych':'neutralny'}`)});L.push('')}
+  return L.join('\n')}
+function observe(k,prev,p){const d=bd(k),pct=Math.abs(p/prev-1)*100;d.vol=d.n?d.vol*0.97+pct*0.03:pct;d.n++;if(d.n%20==0)store.set('brain',BRAIN)}
+const tooWild=(k,prev,p)=>{const d=bd(k);return d.n>=30&&Math.abs(p/prev-1)*100>4*Math.max(d.vol,1e-6)};
+function learnResult(k,c,pct){if(c==null)return;const a=bd(k).arms;a[c][0]++;a[c][1]+=pct;store.set('brain',BRAIN)}
+
+/* ---------- stan giełd ---------- */
+const st={tab:store.get('tab','kraken'),cat:{kraken:'crypto',binance:'crypto'},sel:{kraken:null,binance:null},
+  acct:store.get('acct',{kraken:{cash:1000,pos:{}},binance:{cash:1000,pos:{}}}),vault:store.get('vault',{kraken:0,binance:0,t212:0}),auto:{},wait:{}};
+const ACC=ex=>st.mode&&st.mode[ex]==='live'?{cash:(st.lcash||{})[ex]||0,pos:st.live[ex]}:st.acct[ex];
+const findIt=(ex,sym)=>Object.values(DATA[ex]).flat().find(i=>i.sym===sym);
+const curList=ex=>DATA[ex][st.cat[ex]];
+const saveAll=()=>{store.set('acct',st.acct);store.set('vault',st.vault)};
+function status(t,kind){const s=$('#exStatus');s.textContent=t;s.className='status '+({buy:'up',sell:'up',loss:'dn',wait:'gd'}[kind]||'')}
+function exStats(ex){let n=0,w=0,p=0,d=0;const td=today();moves.filter(m=>m.ex===ex&&m.side==='sell'&&m.pnl!=null).forEach(m=>{n++;w+=m.pnl>0;p+=m.pnl;if(new Date(m.t).toLocaleDateString('pl-PL')===td)d+=m.pnl});return{n,w,p,d}}
+function fieldsFrom(ex,cat){const c=cs(ex,cat);$('#amt').value=c.amount;$('#tp').value=c.tp;$('#sl').value=c.sl;$('#itv').value=c.itv}
+function fieldsTo(ex,cat){const c=cs(ex,cat),v={amount:+$('#amt').value,tp:+$('#tp').value,sl:+$('#sl').value,itv:+$('#itv').value};if(Object.values(v).every(x=>x>0)){Object.assign(c,v);saveCS()}}
+['#amt','#tp','#sl','#itv'].forEach(s=>$(s).addEventListener('change',()=>{if(st.tab!=='t212')fieldsTo(st.tab,st.cat[st.tab])}));
+function stratOptions(){const ex=st.tab,cat=st.cat[ex],own=Object.keys(OWN[ex+':'+cat]||{});
+  $('#strat').innerHTML='<option value="">Wybierz…</option>'+Object.keys(STR).map(n=>`<option>${esc(n)}</option>`).join('')+own.map(n=>`<option value="★ ${esc(n)}">★ ${esc(n)}</option>`).join('')}
+$('#strat').onchange=e=>{const n=e.target.value;if(!n)return;setTimeout(()=>$('#stratDlg').close(),300);const ex=st.tab,cat=st.cat[ex],p=STR[n]||(OWN[ex+':'+cat]||{})[n.slice(2)];if(!p)return;
+  Object.assign(cs(ex,cat),p);saveCS();fieldsFrom(ex,cat);const m=`Czekam – ustawiłem strategię „${n}” dla ${CATN[cat]}: TP ${p.tp}%, SL ${p.sl}%, co ${p.itv} s.`;say(m);status(m,'wait')};
+
+let WATCHX=store.get('watchx',{});
+function watchList(ex,cat){const k=ex+':'+cat;if(!WATCHX[k]){const L=DATA[ex][cat];const pick=cat==='cfd'?L.filter(i=>i.tf):L;WATCHX[k]=pick.slice(0,3).map(i=>i.sym)}return WATCHX[k].filter(s=>findIt(ex,s))}
+function spark(it,ex,sel){const h=it.hist,ps=h.map(x=>x[1]);if(ps.length<2)return'';const lo=Math.min(...ps),hi=Math.max(...ps),sp=hi-lo||hi*0.001||1,t0=h[0][0],t1=h[h.length-1][0];
+  const X=t=>200*(t-t0)/((t1-t0)||1),Y=p=>50-46*(p-lo)/sp,up=ps[ps.length-1]>=ps[0];let m='';
+  moves.filter(v=>v.ex===ex&&v.sym===it.sym&&v.t>=t0).forEach(v=>{const x=X(v.t),y=Y(v.price);m+=v.side==='buy'?`<polygon points="${x},${y-2} ${x-4},${y+6} ${x+4},${y+6}" fill="#27b36b"/>`:`<polygon points="${x},${y+2} ${x-4},${y-6} ${x+4},${y-6}" fill="#c8323c"/>`});
+  return `<svg viewBox="0 0 200 54" preserveAspectRatio="none"><polyline points="${h.map(x=>X(x[0]).toFixed(1)+','+Y(x[1]).toFixed(1)).join(' ')}" fill="none" stroke="${up?'#27b36b':'#c8323c'}" stroke-width="2" vector-effect="non-scaling-stroke"/>${m}</svg>`}
+function renderEx(){const ex=st.tab;if(ex==='t212')return;const cat=st.cat[ex],A=ACC(ex),s=exStats(ex),LV=isLive(ex);modeUI(ex);
+  $('#exName').textContent=EXN[ex];$('#exSuit').textContent=ex==='kraken'?'♠':'♦';$('#exTitle').textContent=CATN[cat];$('#mkt').value=cat;
+  $$('#cats .cb').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cat===cat));$('#exInfo').textContent=INFO[cat][0];$('#exInfo').className='info '+INFO[cat][1];$('#tradfiWrap').hidden=cat!=='cfd';
+  const W=watchList(ex,cat);if(!st.sel[ex]&&W.length)st.sel[ex]=W[0];
+  $('#exTiles').innerHTML=W.length?W.map(sym=>{const it=findIt(ex,sym),ch=(it.px/it.hist[0][1]-1)*100;return `<div class="panel tile" data-sym="${esc(sym)}" style="cursor:pointer;${st.sel[ex]===sym?'border:3px solid var(--gold)':''}"><div class="h"><span>${esc(sym)}</span><span class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${f2(ch)}%</span></div><div class="mut" style="display:flex;justify-content:space-between"><span>${it.kind}</span><span class="gd">${A.pos[sym]?'● w pozycji':''}</span></div><div style="font-size:20px;font-weight:700">${fp(it.px)}</div>${spark(it,ex)}</div>`}).join('')
+    :'<div class="mut">Brak obserwowanych – kliknij „📋 Wybierz instrumenty”.</div>';
+  const sel=st.sel[ex]&&findIt(ex,st.sel[ex]);$('#exLive').textContent=sel?`● CENY • ${sel.sym} ${fp(sel.px)}`:'● CENY • —';
+  const q=$('#q').value.trim().toLowerCase(),only=cat==='cfd'&&$('#tradfi').checked;
+  const rows=curList(ex).filter(i=>(!only||i.tf)&&(!q||i.sym.toLowerCase().includes(q)));
+  $('#exRows').innerHTML=rows.length?rows.map(i=>{const ch=(i.px/i.hist[0][1]-1)*100;return `<tr data-sym="${esc(i.sym)}" class="${st.sel[ex]===i.sym?'sel':''}"><td>${esc(i.sym)}${W.includes(i.sym)?' ★':''}</td><td>${i.kind}</td><td class="r">${fp(i.px)}</td><td class="r ${ch>=0?'up':'dn'}">${ch>=0?'+':''}${f2(ch)}%</td></tr>`}).join('')
+    :`<tr><td colspan="4" class="empty">${ex==='binance'&&cat==='etf'?'Binance nie ma ETF na rynku SPOT. Surowce i akcje znajdziesz w kategorii CFD.':'Brak instrumentów dla tego wyszukiwania.'}</td></tr>`;
+  let val=0;const P=Object.entries(A.pos);
+  $('#exPosT').innerHTML=P.length?P.map(([sym,p])=>{const it=findIt(ex,sym),cur=it?it.px:p.avg,res=p.qty*(cur-p.avg),ch=(cur/p.avg-1)*100;val+=p.cash+res;
+    return `<tr class="${res>=0?'up':'dn'}"><td>${esc(sym)}</td><td class="r">${f2(p.cash)}</td><td class="r">${fp(p.avg)}</td><td class="r">${fp(cur)}</td><td class="r">${res>=0?'+':''}${f2(res)} (${f2(ch)}%)</td><td>${st.auto[ex]&&st.auto[ex].sym===sym?'automat':'ręcznie'} • ${LV?'LIVE':'DEMO'}${(p.lev||1)>1?' • '+p.lev+'×':''}</td></tr>`}).join('')
+    :'<tr><td colspan="6" class="empty">Czekam – brak otwartych pozycji.</td></tr>';
+  $('#cTotal').textContent=f2(A.cash+val)+' USD';$('#cTotalS').textContent=`${LV?'LIVE':'DEMO'} • gotówka ${f2(A.cash)}`;
+  $('#cDay').textContent=(s.d>=0?'+':'')+f2(s.d);$('#cDay').className='v '+(s.d>=0?'up':'dn');$('#cDayS').textContent=`łącznie ${s.p>=0?'+':''}${f2(s.p)} • transakcje ${s.n} • trafne ${s.n?Math.round(s.w/s.n*100):0}%`;
+  $('#cVault').textContent=f2(st.vault[ex]);$('#cVaultS').textContent=LV?'LIVE':'DEMO';
+  autoCard();oSync();$('#autoBtn').textContent=st.auto[ex]?'■ ZATRZYMAJ BOTA':'URUCHOM BOTA';$('#autoBtn').className='cb '+(st.auto[ex]?'red':'gold')}
+function autoCard(){const ex=st.tab;if(!DATA[ex])return;const a=st.auto[ex];
+  if(a){const left=Math.max(0,Math.round(((a.next||Date.now())-Date.now())/1000));$('#cAuto').textContent=String(Math.floor(left/60)).padStart(2,'0')+':'+String(left%60).padStart(2,'0');$('#cAutoS').textContent=($('#exStatus').textContent||'bot pilnuje '+a.sym).slice(0,90)}
+  else{$('#cAuto').textContent='—';$('#cAutoS').textContent='bot zatrzymany'}}
+setInterval(autoCard,1000);
+function drawChart(){renderEx()}
+let oLast='cash';
+function oSync(){const ex=st.tab;if(!DATA[ex])return;const sym=st.sel[ex],it=sym&&findIt(ex,sym);$('#oSym').textContent=sym||'dotknij kafelek';
+  const lev=it&&it.kind==='KONTRAKT'?Math.max(1,cs(ex,st.cat[ex]).lev||1):1;if(!it){$('#oInfo').textContent='';return}
+  if(Date.now()>(window._oLock||0))$('#oInfo').textContent=`≈ cena ${fp(it.px)}`+(lev>1?` • dźwignia ${lev}× (kwota = depozyt)`:'')+(ACC(ex).pos[sym]?` • masz ${+ACC(ex).pos[sym].qty.toPrecision(6)}`:'');
+  const a=document.activeElement;if(oLast==='qty'){if(a!==$('#oCash')){const q=+$('#oQty').value||0;$('#oCash').value=q?(q*it.px/lev).toFixed(2):''}}
+  else if(a!==$('#oQty')){const c=+$('#oCash').value||0;$('#oQty').value=c?+(c*lev/it.px).toPrecision(6):''}}
+$('#oQty').addEventListener('input',()=>{oLast='qty';oSync()});$('#oCash').addEventListener('input',()=>{oLast='cash';oSync()});
+$('#oAll').onclick=()=>{const ex=st.tab,p=ACC(ex).pos[st.sel[ex]];if(!p)return status('Czekam – nie masz tej pozycji.','wait');$('#oQty').value=+p.qty.toPrecision(8);oLast='qty';oSync()};
+const oMsg=t=>{window._oLock=Date.now()+6000;$('#oInfo').textContent='⚠ '+t;$('#oInfo').style.color='#ff7a82';setTimeout(()=>{$('#oInfo').style.color=''},6000)};
+$('#oBuy').onclick=async()=>{const ex=st.tab,sym=needSel();if(!sym)return;oSync();const c=+$('#oCash').value;if(!(c>0)){oMsg('Wpisz ilość albo kwotę „Za ile”.');return}await buy(ex,sym,{manual:1,amount:c});oSync()};
+$('#oSell').onclick=()=>{const ex=st.tab,sym=needSel();if(!sym)return;oSync();const p=ACC(ex).pos[sym];if(!p)return oMsg('Nie masz tej pozycji do sprzedania.');
+  const q=+$('#oQty').value;if(!(q>0))return oMsg('Wpisz ilość albo kwotę „Za ile”.');if(q>p.qty*1.0001)return oMsg(`Nie masz tyle. Dostępne: ${+p.qty.toPrecision(6)}.`);sell(ex,sym,' (ręcznie)',q>=p.qty*0.999?0:q);oSync()};
+setInterval(oSync,2000);
+
+/* ---------- LIVE: prawdziwe zlecenia na giełdach ---------- */
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform());
+let KEYS=store.get('keys',{});const KEYS_MEM={};
+const keyOf=ex=>KEYS_MEM[ex]||KEYS[ex]||{};
+st.mode=Object.assign({kraken:'demo',binance:'demo',t212:'demo'},store.get('mode',{}));
+st.live=Object.assign({kraken:{},binance:{}},store.get('livepos',{}));
+st.lcash={};st.busy={};
+const isLive=ex=>st.mode[ex]==='live';
+const saveLive=()=>store.set('livepos',st.live);
+const enc=new TextEncoder();
+const b64=buf=>{const a=new Uint8Array(buf);let t='';for(let i=0;i<a.length;i++)t+=String.fromCharCode(a[i]);return btoa(t)};
+const unb64=s=>{try{return Uint8Array.from(atob(String(s).trim()),c=>c.charCodeAt(0))}catch(e){throw new Error('Secret/Private Key ma zły format – skopiuj go jeszcze raz w całości.')}};
+const hexs=buf=>[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+async function hmacSign(hash,keyBytes,data){if(!(window.crypto&&crypto.subtle))throw new Error('Ta przeglądarka nie ma szyfrowania – użyj aplikacji NORSOK (APK).');
+  const k=await crypto.subtle.importKey('raw',keyBytes,{name:'HMAC',hash},false,['sign']);return crypto.subtle.sign('HMAC',k,data)}
+const sha256=d=>crypto.subtle.digest('SHA-256',d);
+const join=(a,b)=>{const o=new Uint8Array(a.length+b.length);o.set(a,0);o.set(b,a.length);return o};
+const decOf=x=>{const t=String(x);if(t.includes('e-'))return +t.split('e-')[1];return (t.split('.')[1]||'').replace(/0+$/,'').length};
+const floorStep=(q,step)=>step>0?+(Math.floor(q/step+1e-9)*step).toFixed(decOf(step)):q;
+const ceilStep=(q,step)=>step>0?+(Math.ceil(q/step-1e-9)*step).toFixed(decOf(step)):q;
+const numStr=(q,step)=>step>0?q.toFixed(decOf(step)):String(+q.toPrecision(10));
+function errPL(t){t=String(t);const L=[['-2015','Binance: zły klucz API, brak uprawnień albo blokada IP – w API Management zaznacz „Enable Spot & Margin Trading” (dla CFD „Enable Futures”) i ustaw dostęp IP „Unrestricted”'],
+  ['-2014','Binance: zły format klucza API – skopiuj go jeszcze raz'],['-1022','Binance: zły Secret Key'],['-1021','zegar telefonu jest przesunięty – włącz automatyczny czas w ustawieniach'],
+  ['-2010','za mało środków na giełdzie na to zlecenie'],['-1013','kwota poniżej minimum giełdy'],['-1121','giełda nie zna tego instrumentu'],['HTTP 451','giełda blokuje dostęp z tej lokalizacji'],
+  ['HTTP 418','giełda czasowo zablokowała zapytania – odczekaj kilka minut'],['HTTP 429','za dużo zapytań – chwila przerwy'],['EAPI:Invalid key','Kraken: zły API Key'],
+  ['EAPI:Invalid signature','Kraken: zły Private Key'],['EGeneral:Permission denied','Kraken: klucz nie ma uprawnień (zaznacz Query Funds oraz Create & Modify Orders)'],
+  ['EOrder:Insufficient funds','Kraken: za mało środków'],['EAPI:Invalid nonce','Kraken: zły licznik nonce – zrób osobny klucz API tylko dla telefonu'],['EOrder:Order minimum not met','Kraken: kwota poniżej minimum'],
+  ['Failed to fetch','brak połączenia z giełdą'+(NATIVE?'':' – w przeglądarce giełdy blokują prywatne zapytania, użyj aplikacji NORSOK (APK)')],['Load failed','brak połączenia z giełdą']];
+  for(const[c,p]of L)if(t.includes(c))return p+'.';return t.slice(0,180)}
+async function http(method,url,{body,headers}={}){let r;try{r=await fetch(url,{method,body,headers})}catch(e){throw new Error(errPL(e.message||e))}
+  const t=await r.text();let j;try{j=t?JSON.parse(t):{}}catch(e){j={raw:t}}
+  if(!r.ok){const m=(j&&(j.msg||j.message||j.error||j.errorMessage||j.code))||t;throw new Error(errPL(`HTTP ${r.status}: `+(j&&j.code!=null&&j.msg?`[${j.code}] `:'')+String(typeof m==='object'?JSON.stringify(m):m).slice(0,200)))}return j}
+function needKeys(ex){const K=keyOf(ex);if(!K.k||!K.s)throw new Error('Wpisz API Key i Secret ('+(EXN[ex]||'TRADING 212')+') i kliknij „Zapisz klucze”.');return K}
+
+/* Binance */
+const BN={off:null,info:{}};
+async function bnTime(){try{const j=await http('GET','https://api.binance.com/api/v3/time');BN.off=j.serverTime-Date.now()}catch(e){BN.off=0}}
+async function bnSigned(fut,method,path,params){const K=needKeys('binance');if(BN.off==null)await bnTime();const base=fut?'https://fapi.binance.com':'https://api.binance.com';
+  for(let a=0;a<2;a++){const q=new URLSearchParams({...params,timestamp:String(Math.round(Date.now()+BN.off)),recvWindow:'10000'}).toString();
+    const sig=hexs(await hmacSign('SHA-256',enc.encode(K.s.trim()),enc.encode(q)));
+    try{return await http(method,`${base}${path}?${q}&signature=${sig}`,{headers:{'X-MBX-APIKEY':K.k.trim()}})}catch(e){if(a===0&&/zegar/.test(e.message)){await bnTime();continue}throw e}}}
+async function bnInfo(fut,id){const k=(fut?'f:':'s:')+id;if(BN.info[k])return BN.info[k];
+  const j=await http('GET',fut?'https://fapi.binance.com/fapi/v1/exchangeInfo':'https://api.binance.com/api/v3/exchangeInfo?symbol='+id);
+  const s=(j.symbols||[]).find(x=>x.symbol===id);if(!s)throw new Error('Binance nie zna '+id+'.');const f={};(s.filters||[]).forEach(x=>f[x.filterType]=x);
+  const lot=f.LOT_SIZE||{},mn=f.NOTIONAL||f.MIN_NOTIONAL||{};
+  return BN.info[k]={step:+lot.stepSize||0,min:+lot.minQty||0,minCost:+(mn.minNotional||mn.notional||0),base:s.baseAsset,quote:s.quoteAsset}}
+/* Kraken */
+const KR={n:0,info:{},fut:null};
+async function krPriv(method,params={}){const K=needKeys('kraken'),path='/0/private/'+method,nonce=Math.max(Date.now(),KR.n+1);KR.n=nonce;
+  const post=new URLSearchParams({nonce:String(nonce),...params}).toString();const sha=new Uint8Array(await sha256(enc.encode(nonce+post)));
+  const sig=b64(await hmacSign('SHA-512',unb64(K.s),join(enc.encode(path),sha)));
+  const j=await http('POST','https://api.kraken.com'+path,{body:post,headers:{'API-Key':K.k.trim(),'API-Sign':sig,'Content-Type':'application/x-www-form-urlencoded; charset=utf-8'}});
+  if(j.error&&j.error.length)throw new Error(errPL(j.error.join(', ')));return j.result||{}}
+async function krInfo(pair){if(KR.info[pair])return KR.info[pair];const j=await http('GET','https://api.kraken.com/0/public/AssetPairs?pair='+pair);
+  if(j.error&&j.error.length)throw new Error(errPL(j.error.join(', ')));const p=Object.values(j.result||{})[0];if(!p)throw new Error('Kraken nie zna '+pair+'.');
+  return KR.info[pair]={step:Math.pow(10,-(+p.lot_decimals||8)),min:+p.ordermin||0,minCost:+p.costmin||0,base:p.base}}
+async function kfPriv(method,endpoint,params={}){const K=needKeys('kraken'),nonce=String(Math.max(Date.now(),KR.n+1));KR.n=+nonce;const post=new URLSearchParams(params).toString();
+  const sha=new Uint8Array(await sha256(enc.encode(post+nonce+endpoint)));const auth=b64(await hmacSign('SHA-512',unb64(K.s),sha));
+  const url='https://futures.kraken.com/derivatives'+endpoint+(method!=='POST'&&post?'?'+post:'');
+  const j=await http(method,url,{body:method==='POST'?post:undefined,headers:{APIKey:K.k.trim(),Nonce:nonce,Authent:auth,'Content-Type':'application/x-www-form-urlencoded'}});
+  if(j.result==='error'||j.error)throw new Error(errPL('Kraken Futures: '+(j.error||JSON.stringify(j)).toString().slice(0,160)));return j}
+async function kfInfo(id){if(!KR.fut){const j=await http('GET','https://futures.kraken.com/derivatives/api/v3/instruments');KR.fut={};(j.instruments||[]).forEach(i=>KR.fut[String(i.symbol).toUpperCase()]=i)}
+  const i=KR.fut[id.toUpperCase()];if(!i)throw new Error('Kraken Futures nie zna '+id+'.');const pr=i.contractValueTradePrecision;const step=pr!=null&&+pr>=0?Math.pow(10,-pr):1;return{step,min:step,cs:+i.contractSize||1}}
+
+/* minimum giełdy: bez bezpieczników bot podnosi kwotę do minimum zamiast stawać */
+function fitAmount(amount,px,info,lev=1){let q=amount*lev/px;if(info.minCost&&q*px<info.minCost*1.02&&!fuses())q=info.minCost*1.03/px;if(info.min&&q<info.min&&!fuses())q=info.min;
+  q=info.minCost||info.min?ceilStep(q,info.step):floorStep(q,info.step);if(fuses())q=floorStep(amount*lev/px,info.step);
+  if(!(q>0)||(info.min&&q<info.min))throw new Error('kwota poniżej minimum giełdy.');return q}
+
+async function liveBuy(ex,it,amount,lev){const px=it.px;
+  if(ex==='binance'&&it.b){const info=await bnInfo(false,it.b);let cost=amount;if(info.minCost&&cost<info.minCost*1.02&&!fuses())cost=info.minCost*1.05;
+    const r=await bnSigned(false,'POST','/api/v3/order',{symbol:it.b,side:'BUY',type:'MARKET',quoteOrderQty:cost.toFixed(2)});
+    let q=+r.executedQty||0;const c=+r.cummulativeQuoteQty||cost;(r.fills||[]).forEach(f=>{if(f.commissionAsset===info.base)q-=+f.commission||0});
+    return{qty:q,price:+r.executedQty?c/+r.executedQty:px,cost:c}}
+  if(ex==='binance'&&it.bf){const info=await bnInfo(true,it.bf);try{await bnSigned(true,'POST','/fapi/v1/leverage',{symbol:it.bf,leverage:String(lev)})}catch(e){}
+    const q=fitAmount(amount,px,info,lev);await bnSigned(true,'POST','/fapi/v1/order',{symbol:it.bf,side:'BUY',type:'MARKET',quantity:numStr(q,info.step)});return{qty:q,price:px,cost:q*px/lev}}
+  if(ex==='kraken'&&it.k){const info=await krInfo(it.k);const q=fitAmount(amount,px,info);await krPriv('AddOrder',{ordertype:'market',type:'buy',pair:it.k,volume:numStr(q,info.step)});return{qty:q,price:px,cost:q*px}}
+  if(ex==='kraken'&&it.kf){const info=await kfInfo(it.kf);try{await kfPriv('PUT','/api/v3/leveragepreferences',{symbol:it.kf,maxLeverage:String(lev)})}catch(e){}
+    const q=fitAmount(amount,px,{...info,minCost:0},lev);const r=await kfPriv('POST','/api/v3/sendorder',{orderType:'mkt',symbol:it.kf,side:'buy',size:numStr(q,info.step)});
+    const s=(r.sendStatus||{}).status;if(s&&!['placed','filled','partiallyFilled'].includes(s))throw new Error('Kraken Futures odrzucił zlecenie: '+s);return{qty:q*info.cs,price:px,cost:q*info.cs*px/lev}}
+  throw new Error('Ten instrument nie ma zleceń LIVE.')}
+async function liveSell(ex,it,qty){const px=it.px;
+  if(ex==='binance'&&it.b){const info=await bnInfo(false,it.b);let free=qty;try{const a=await bnSigned(false,'GET','/api/v3/account',{});const b=(a.balances||[]).find(x=>x.asset===info.base);if(b)free=+b.free}catch(e){}
+    const q=floorStep(Math.min(qty,free),info.step);if(!(q>0))throw new Error('brak tej kryptowaluty na koncie Binance.');
+    const r=await bnSigned(false,'POST','/api/v3/order',{symbol:it.b,side:'SELL',type:'MARKET',quantity:numStr(q,info.step)});const eq=+r.executedQty||q;return{qty:eq,price:(+r.cummulativeQuoteQty||eq*px)/eq}}
+  if(ex==='binance'&&it.bf){const info=await bnInfo(true,it.bf);const q=floorStep(qty,info.step);await bnSigned(true,'POST','/fapi/v1/order',{symbol:it.bf,side:'SELL',type:'MARKET',quantity:numStr(q,info.step),reduceOnly:'true'});return{qty:q,price:px}}
+  if(ex==='kraken'&&it.k){const info=await krInfo(it.k);let q=floorStep(qty,info.step);
+    try{await krPriv('AddOrder',{ordertype:'market',type:'sell',pair:it.k,volume:numStr(q,info.step)})}catch(e){if(!/za mało/.test(e.message))throw e;q=floorStep(qty*0.995,info.step);await krPriv('AddOrder',{ordertype:'market',type:'sell',pair:it.k,volume:numStr(q,info.step)})}
+    return{qty:q,price:px}}
+  if(ex==='kraken'&&it.kf){const info=await kfInfo(it.kf);const q=floorStep(qty/info.cs,info.step);await kfPriv('POST','/api/v3/sendorder',{orderType:'mkt',symbol:it.kf,side:'sell',size:numStr(q,info.step),reduceOnly:'true'});return{qty:q*info.cs,price:px}}
+  throw new Error('Ten instrument nie ma zleceń LIVE.')}
+
+async function buyLive(ex,sym,why){const it=findIt(ex,sym),L=st.live[ex],c={...cs(ex,st.cat[ex])};if(why.amount)c.amount=why.amount;
+  if(L[sym]&&!why.manual)return false;if(st.busy[ex])return false;st.busy[ex]=1;
+  try{if(!(it.px>0)){const v=await liveQuote(it);push(it,v)}const lev=it.kind==='KONTRAKT'?Math.max(1,c.lev||1):1;const r=await liveBuy(ex,it,c.amount,lev);if(!(r.qty>0))throw new Error('giełda nie potwierdziła ilości.');
+    const p=L[sym];if(p){p.avg=(p.avg*p.qty+r.price*r.qty)/(p.qty+r.qty);p.qty+=r.qty;p.cash+=r.cost}else L[sym]={qty:r.qty,avg:r.price,cash:r.cost,lev,k:why.k??null,pat:why.pat||'',t:Date.now()};saveLive();
+    const msg=`Kupiłem ${+r.qty.toPrecision(6)} ${sym} za ${f2(r.cost)} po ${fp(r.price)}${lev>1?' • dźwignia '+lev+'×':''} (LIVE)`;remember({ex,side:'buy',sym,price:r.price,msg,live:1});say(msg,'buy',true);status(msg,'buy');renderEx();return true}
+  catch(e){const m=e.message||String(e);if(why.manual)oMsg(m);waitMsg(ex,'giełda odrzuciła zakup: '+m,true);return false}finally{st.busy[ex]=0}}
+async function sellLive(ex,sym,why='',part){const it=findIt(ex,sym),L=st.live[ex],p=L[sym],c=cs(ex,st.cat[ex]);if(!p){oMsg('Nie masz tej pozycji.');return}if(st.busy[ex])return;st.busy[ex]=1;
+  try{const q=part&&part<p.qty*0.999?part:p.qty;const r=await liveSell(ex,it,q);const price=r.price||it.px,sold=Math.min(r.qty||q,p.qty),pnl=sold*(price-p.avg),ch=(price/p.avg-1)*100;
+    const whole=!(part&&part<p.qty*0.999);if(whole)delete L[sym];else{const f=sold/p.qty;p.qty-=sold;p.cash*=1-f}saveLive();
+    if((p.lev||1)>1)why=' • dźwignia '+p.lev+'×'+why;let msg,kind;
+    if(pnl>=0){const add=whole?pnl*c.reserve/100:0;st.vault[ex]+=add;saveAll();msg=`Sprzedałem ${+sold.toPrecision(6)} ${sym} po ${fp(price)} – zysk +${f2(pnl)} (${ch>=0?'+':''}${f2(ch)}%)${add>0?' • do skarbca '+f2(add):''}${why} (LIVE)`;kind='sell';if(c.sound&&pnl>0)winSound()}
+    else{msg=`Sprzedałem ${+sold.toPrecision(6)} ${sym} po ${fp(price)} (${f2(ch)}%) – strata −${f2(-pnl)}${why} (LIVE)`;kind='loss'}
+    if(whole&&c.learn){learnResult(ex+':'+sym,p.k,ch);patResult(ex+':'+sym,p.pat,ch)}remember({ex,side:'sell',sym,price,pnl,msg,live:1});say(msg,kind,true);status(msg,kind);renderEx()}
+  catch(e){const m=e.message||String(e);if(/(ręcznie)/.test(why))oMsg(m);waitMsg(ex,'giełda odrzuciła sprzedaż: '+m,true)}finally{st.busy[ex]=0}}
+const buy=(ex,sym,why)=>isLive(ex)?buyLive(ex,sym,why):Promise.resolve(buyDemo(ex,sym,why));
+const sell=(ex,sym,why,part)=>isLive(ex)?sellLive(ex,sym,why,part):Promise.resolve(sellDemo(ex,sym,why,part));
+
+async function readWalletLive(ex){$('#exWallet').textContent='Czekam – odczytuję portfel…';
+  try{const out=[];let cash=0;
+    if(ex==='binance'){const a=await bnSigned(false,'GET','/api/v3/account',{});(a.balances||[]).forEach(b=>{const v=+b.free+ +b.locked;if(v>0)out.push(`${b.asset} ${+v.toPrecision(8)}`);if(b.asset==='USDT')cash=+b.free});
+      try{const f=await bnSigned(true,'GET','/fapi/v2/balance',{});(f||[]).forEach(b=>{if(+b.balance)out.push(`Futures ${b.asset} ${f2(+b.balance)}`)})}catch(e){}}
+    else{const r=await krPriv('Balance');const N={XXBT:'BTC',XBT:'BTC',XETH:'ETH',ZUSD:'USD',ZEUR:'EUR',XXDG:'DOGE',XDG:'DOGE'};
+      for(const[a,v]of Object.entries(r)){if(+v>0){const n=N[a]||a;out.push(`${n} ${+(+v).toPrecision(8)}`);if(n==='USD')cash=+v}}}
+    st.lcash[ex]=cash;const m=`portfel ${EXN[ex]} (LIVE): ${out.join(', ')||'pusty'}`;$('#exWallet').textContent='✔ '+m;say('Czekam – '+m);renderEx()}
+  catch(e){$('#exWallet').textContent='⚠ '+(e.message||e)}}
+
+/* przełącznik DEMO / LIVE + klucze */
+function modeUI(ex){const L=isLive(ex);$('#mDemo').className='cb '+(L?'felt':'gold');$('#mLive').className='cb '+(L?'red':'felt');$('#keyBox').hidden=!L;$('#exReset').hidden=L;
+  $('#exMode').textContent=L?'LIVE':'DEMO';$('#exMode').style.background=L?'#c8323c':'';$('#exMode').style.color=L?'#fff':'';
+  $('#netBadge').textContent=L?'LIVE • PRAWDZIWE ZLECENIA':(netOK?'DEMO • KURSY NA ŻYWO':'DEMO • CENY SYMULOWANE');
+  const K=keyOf(ex);if(document.activeElement!==$('#kKey')&&document.activeElement!==$('#kSec')){$('#kKey').value=K.k||'';$('#kSec').value=K.s||''}
+  $('#kInfo').textContent=(ex==='kraken'?'Kraken: Settings → API → nowy klucz z uprawnieniami „Query Funds” i „Create & Modify Orders”. Do CFD (Kraken Futures) potrzebny klucz z futures.kraken.com.':
+    'Binance: API Management → utwórz klucz, zaznacz „Enable Spot & Margin Trading” (dla CFD także „Enable Futures”), dostęp IP: Unrestricted.')+(NATIVE?'':' Prawdziwe zlecenia działają w aplikacji NORSOK (APK) – w zwykłej przeglądarce giełdy je blokują.')}
+function setMode(ex,m){if(st.auto[ex])return oMsg('Zatrzymaj bota, żeby zmienić tryb.');if(m==='live'&&fuses()&&!confirm(`LIVE = prawdziwe zlecenia na ${EXN[ex]||'TRADING 212'} za prawdziwe pieniądze. Włączyć?`))return;
+  st.mode[ex]=m;store.set('mode',st.mode);say(`Czekam – tryb ${m==='live'?'LIVE (prawdziwe pieniądze)':'DEMO'} na ${EXN[ex]||'TRADING 212'}.`);if(ex==='t212')renderT();else{renderEx();if(m==='live'&&keyOf(ex).k)readWalletLive(ex)}}
+function saveKeys(ex,k,s,rem){KEYS_MEM[ex]={k:k.trim(),s:s.trim()};if(rem)KEYS[ex]=KEYS_MEM[ex];else delete KEYS[ex];store.set('keys',KEYS);say(`Czekam – zapisałem klucze ${EXN[ex]||'TRADING 212'}${rem?'':' (tylko do zamknięcia aplikacji)'}.`)}
+$('#mDemo').onclick=()=>setMode(st.tab,'demo');$('#mLive').onclick=()=>setMode(st.tab,'live');
+$('#kSave').onclick=()=>{const ex=st.tab;if(!$('#kKey').value.trim()||!$('#kSec').value.trim())return $('#kInfo').textContent='Wpisz oba klucze.';saveKeys(ex,$('#kKey').value,$('#kSec').value,$('#kRem').checked);readWalletLive(ex)};
+$('#kShow').onclick=()=>{const t=$('#kSec').type==='password';$('#kSec').type=t?'text':'password';$('#kShow').textContent=t?'Ukryj':'Pokaż'};
+
+/* ---------- transakcje DEMO ---------- */
+function buyDemo(ex,sym,why){const it=findIt(ex,sym),A=st.acct[ex],c={...cs(ex,st.cat[ex])};if(why.amount)c.amount=why.amount;
+  if(A.pos[sym]&&why.manual){const p=A.pos[sym],lev=p.lev||1;if(A.cash<c.amount){oMsg('Za mało środków DEMO na zakup.');return false}
+    const q=c.amount*lev/it.px;A.cash-=c.amount;p.avg=(p.avg*p.qty+it.px*q)/(p.qty+q);p.qty+=q;p.cash+=c.amount;
+    const msg=`Kupiłem ${+q.toPrecision(6)} ${sym} za ${f2(c.amount)} po ${fp(it.px)} (dokupienie)`;remember({ex,side:'buy',sym,price:it.px,msg});say(msg,'buy',true);status(msg,'buy');saveAll();renderEx();return true}
+  if(A.pos[sym])return false;
+  if(!why.manual&&A.cash<c.amount&&A.cash>=1)c.amount=Math.floor(A.cash*100)/100;
+  if(A.cash<c.amount){say('Czekam – za mało środków DEMO na zakup.','wait');return false}
+  const lev=it.kind==='KONTRAKT'?Math.max(1,c.lev||1):1;
+  A.cash-=c.amount;A.pos[sym]={qty:c.amount*lev/it.px,avg:it.px,cash:c.amount,lev,k:why.k??null,pat:why.pat||''};
+  const msg=`Kupiłem ${+(c.amount*lev/it.px).toPrecision(6)} ${sym} za ${f2(c.amount)} po ${fp(it.px)}${lev>1?' • dźwignia '+lev+'×':''}`;remember({ex,side:'buy',sym,price:it.px,msg});say(msg,'buy',true);status(msg,'buy');saveAll();renderEx();return true}
+function sellDemo(ex,sym,why='',part){const it=findIt(ex,sym),A=st.acct[ex],p=A.pos[sym],c=cs(ex,st.cat[ex]);if(!p){status('Czekam – nie masz tej pozycji.','wait');return}
+  if(part&&part<p.qty*0.999){const f=part/p.qty,pnl=part*(it.px-p.avg),back=p.cash*f+pnl;A.cash+=Math.max(0,back);p.qty-=part;p.cash*=1-f;
+    const msg=pnl>=0?`Sprzedałem ${+part.toPrecision(6)} ${sym} za ${f2(part*it.px/(p.lev||1))} po ${fp(it.px)} – zysk +${f2(pnl)}${why}`:`Sprzedałem ${+part.toPrecision(6)} ${sym} po ${fp(it.px)} – strata −${f2(-pnl)}${why}`;
+    remember({ex,side:'sell',sym,price:it.px,pnl,msg});say(msg,pnl>=0?'sell':'loss',true);status(msg,pnl>=0?'sell':'loss');if(pnl>0&&c.sound)winSound();saveAll();renderEx();return}
+  const pnl=p.qty*(it.px-p.avg),val=p.cash+pnl,ch=(it.px/p.avg-1)*100;A.cash+=Math.max(0,val);delete A.pos[sym];let msg,kind;
+  if((p.lev||1)>1)why=' • dźwignia '+p.lev+'×'+why;
+  if(pnl>=0){const add=pnl*c.reserve/100;st.vault[ex]+=add;A.cash-=add;msg=`Sprzedałem ${sym} po ${fp(it.px)} – zysk +${f2(pnl)} (${ch>=0?'+':''}${f2(ch)}%)${add>0?' • do skarbca '+f2(add):''}${why}`;kind='sell';if(c.sound&&pnl>0)winSound()}
+  else{msg=`Sprzedałem ${sym} po ${fp(it.px)} (${f2(ch)}%) – strata −${f2(-pnl)}${why}`;kind='loss'}
+  if(c.learn){learnResult(ex+':'+sym,p.k,ch);patResult(ex+':'+sym,p.pat,ch)}remember({ex,side:'sell',sym,price:it.px,pnl,msg});say(msg,kind,true);status(msg,kind);saveAll();renderEx()}
+const needSel=()=>{const s=st.sel[st.tab];if(!s)status('Czekam – najpierw zaznacz instrument w tabeli.','wait');return s};
+$('#exRows').onclick=e=>{const tr=e.target.closest('tr[data-sym]');if(!tr)return;st.sel[st.tab]=tr.dataset.sym;renderEx()};
+$('#exTiles').onclick=e=>{const t=e.target.closest('[data-sym]');if(!t)return;st.sel[st.tab]=t.dataset.sym;if(!st.auto[st.tab])status(`Czekam – wybrany instrument: ${t.dataset.sym}.`,'wait');renderEx()};
+$('#catBtn').onclick=()=>{$('#catalog').hidden=!$('#catalog').hidden;renderEx();if(!$('#catalog').hidden)$('#catalog').scrollIntoView({block:'nearest'})};
+$('#mkt').onchange=e=>{const b=document.querySelector(`#cats [data-cat="${e.target.value}"]`);if(b)b.click()};
+$$('.arrow').forEach(b=>b.onclick=()=>{const el=document.getElementById(b.dataset.strip);el.scrollBy({left:(+b.dataset.d)*(el.firstElementChild?el.firstElementChild.offsetWidth+10:260),behavior:'smooth'})});
+$('#stratBtn').onclick=()=>{stratOptions();$('#stratInfo').textContent=`Rynek: ${CATN[st.cat[st.tab]]} (${EXN[st.tab]}).`;$('#stratDlg').showModal()};$('#stratClose').onclick=()=>$('#stratDlg').close();
+$('#statBtn').onclick=()=>{const ex=st.tab,s=exStats(ex),m=`Czekam – statystyki ${EXN[ex]}: transakcje ${s.n}, trafne ${s.n?Math.round(s.w/s.n*100):0}%, wynik ${s.p>=0?'+':''}${f2(s.p)}, dziś ${s.d>=0?'+':''}${f2(s.d)}, skarbiec ${f2(st.vault[ex])}, zapamiętane ruchy ${moves.filter(x=>x.ex===ex).length}.`;say(m)};
+document.querySelectorAll('[data-acc]').forEach(b=>b.onclick=()=>$('#accBtn').click());document.querySelectorAll('[data-wa]').forEach(b=>b.onclick=()=>$('#waBtn').click());$('#catClose').onclick=()=>{$('#catalog').hidden=true};
+$('#watchBtn').onclick=()=>{const ex=st.tab,sym=st.sel[ex];if(!sym)return status('Czekam – zaznacz instrument w tabeli.','wait');const W=watchList(ex,st.cat[ex]);
+  if(W.includes(sym))return status(`Czekam – ${sym} już jest obserwowany.`,'wait');if(W.length>=12)return status('Czekam – maks. 12 obserwowanych, najpierw usuń któryś.','wait');
+  WATCHX[ex+':'+st.cat[ex]]=[...W,sym];store.set('watchx',WATCHX);status(`Czekam – dodałem ${sym} do obserwowanych.`,'wait');renderEx()};
+$('#unwatchBtn').onclick=()=>{const ex=st.tab,sym=st.sel[ex],k=ex+':'+st.cat[ex];if(!sym)return;WATCHX[k]=watchList(ex,st.cat[ex]).filter(x=>x!==sym);store.set('watchx',WATCHX);st.sel[ex]=WATCHX[k][0]||null;status(`Czekam – usunąłem ${sym} z obserwowanych.`,'wait');renderEx()};
+$('#buyBtn').onclick=()=>{const s=needSel();if(s)buy(st.tab,s,{manual:1})};
+$('#sellBtn').onclick=()=>{const s=needSel();if(s)sell(st.tab,s,' (ręcznie)')};
+$$('#cats .cb').forEach(b=>b.onclick=()=>{const ex=st.tab;fieldsTo(ex,st.cat[ex]);st.cat[ex]=b.dataset.cat;st.sel[ex]=watchList(ex,b.dataset.cat)[0]||null;fieldsFrom(ex,b.dataset.cat);stratOptions();renderEx();update(curList(ex)).then(renderEx)});
+$('#q').oninput=renderEx;$('#tradfi').onchange=renderEx;
+$('#refreshBtn').onclick=()=>update(curList(st.tab)).then(renderEx);
+$('#walletBtn').onclick=()=>{const ex=st.tab;if(isLive(ex))return readWalletLive(ex);const A=st.acct[ex];let val=0;const pos=Object.entries(A.pos).map(([s,p])=>{const it=findIt(ex,s),v=p.cash+p.qty*((it?it.px:p.avg)-p.avg);val+=v;return `${s} ${f2(v)}`});
+  const m=`Czekam – portfel DEMO ${EXN[ex]}: gotówka ${f2(A.cash)} USD${pos.length?', pozycje: '+pos.join(', '):''}, skarbiec ${f2(st.vault[ex])} USD, razem ${f2(A.cash+val+st.vault[ex])} USD. (Prawdziwy portfel giełdy odczytuje program na komputer.)`;say(m);status(m,'wait');$('#exWallet').textContent='✔ '+m.replace('Czekam – ','').replace(' (Prawdziwy portfel giełdy odczytuje program na komputer.)','')};
+$('#exReset').onclick=()=>{st.acct[st.tab]={cash:1000,pos:{}};saveAll();say(`Czekam – konto DEMO ${EXN[st.tab]} wyzerowane do 1000 USD.`);renderEx()};
+
+/* ---------- automat ---------- */
+function waitMsg(ex,reason,log=true){const m='Czekam – '+reason;if(log&&st.wait[ex]!==reason){st.wait[ex]=reason;say(m)}if(st.tab===ex)status(m,'wait')}
+$('#autoBtn').onclick=()=>{const ex=st.tab;if(st.auto[ex])return $('#stopBtn').click();const sym=needSel();if(!sym)return;
+  fieldsTo(ex,st.cat[ex]);const cat=st.cat[ex],c={...cs(ex,cat)},key=ex+':'+sym;let last=null,seen=[],recent=[];st.wait[ex]='';
+  const tick=async()=>{const it=findIt(ex,sym);if(isLive(ex)){let v=null;try{v=await liveQuote(it)}catch(e){}if(!(v>0))return waitMsg(ex,'brak kursu z giełdy, sprawdzę za chwilę.',false);push(it,v)}else await update([it]);if(st.busy[ex])return;const price=it.px,pos=ACC(ex).pos[sym];
+    seen.push(price);seen=seen.slice(-Math.max(2,c.trend_n));recent.push(price);recent=recent.slice(-6);if(c.learn&&last)observe(key,last,price);
+    const s=exStats(ex),opens=moves.filter(m=>m.ex===ex&&m.side==='buy'&&new Date(m.t).toLocaleDateString('pl-PL')===today()).length;
+    const lastSell=Math.max(0,...moves.filter(m=>m.ex===ex&&m.side==='sell').map(m=>m.t));
+    if(!pos){const F_=fuses();const {need,k}=c.learn?pick(key,c.entry):{need:c.entry,k:null},pat=c.learn?patternOf(key,recent):'';
+      if(F_&&opens>=c.max_trades)waitMsg(ex,'osiągnięty limit zakupów na dziś.');
+      else if(F_&&c.loss_limit&&s.d<=-c.loss_limit)waitMsg(ex,'dzienny limit straty, nie kupuję do jutra.');
+      else if(F_&&c.cooldown&&Date.now()-lastSell<c.cooldown*60e3)waitMsg(ex,'przerwa po sprzedaży.');
+      else if(F_&&c.learn&&last&&tooWild(key,last,price))waitMsg(ex,`rynek ${sym} jest teraz zbyt niespokojny.`);
+      else if(F_&&c.learn&&!patOk(key,pat))waitMsg(ex,`schemat ${pretty(pat)} na ${sym} zwykle kończył się stratą – nie kupuję.`);
+      else if(last&&price>last*(1+need/100)&&(!F_||!c.trend||seen.length<2||price>=seen.reduce((a,b)=>a+b)/seen.length)){if(await buy(ex,sym,{k,pat}))st.wait[ex]=''}
+      else waitMsg(ex,`na wzrost ${sym} o ${+need.toFixed(3)}% (cena ${fp(price)}).`,st.wait[ex]==='')}
+    else{const ch=(price/pos.avg-1)*100;if(ch>=c.tp)await sell(ex,sym,' [TAKE PROFIT]');else if(ch<=-c.sl)await sell(ex,sym,' [STOP LOSS]');else waitMsg(ex,`trzymam ${sym}: ${ch>=0?'+':''}${f2(ch)}% (TP +${c.tp}%, SL −${c.sl}%).`,false)}
+    last=price;if(st.tab===ex)renderEx()};
+  st.auto[ex]={sym,timer:setInterval(()=>{st.auto[ex]&&(st.auto[ex].next=Date.now()+Math.max(3,c.itv)*1000);tick().catch(()=>{})},Math.max(3,c.itv)*1000),next:Date.now()+Math.max(3,c.itv)*1000};
+  const m=`Czekam – automat ${isLive(ex)?'LIVE':'DEMO'} pilnuje ${sym}: TP +${c.tp}%, SL −${c.sl}%, co ${c.itv} s${c.learn?', nauka włączona':''}.`;say(m);status(m,'wait');renderEx();const R=store.get('running',{});R[ex]={sym,cat};store.set('running',R);tick().catch(()=>{})};
+$('#stopBtn').onclick=()=>{const ex=st.tab,a=st.auto[ex];if(!a)return status('Czekam – automat nie działa.','wait');clearInterval(a.timer);delete st.auto[ex];{const R=store.get('running',{});delete R[ex];store.set('running',R)}say(`Czekam – automat ${EXN[ex]} zatrzymany.`);status('Czekam – automat zatrzymany.','wait');renderEx()};
+
+/* ---------- okna: ustawienia, nauka, skarbiec ---------- */
+const FIELDS=[['amount','Kwota na transakcję'],['tp','Take Profit – zysk przy (%)'],['sl','Stop Loss – strata przy (%)'],['itv','Sprawdzaj co (sekund)'],['entry','Kupuj po wzroście o (%)'],['cooldown','Przerwa po sprzedaży (min)'],['max_trades','Maks. zakupów dziennie'],['loss_limit','Dzienny limit straty (0 = brak)'],['trend_n','Filtr trendu – średnia z odczytów'],['reserve','Skarbiec – odkładaj z zysku (%)'],['lev','Dźwignia na kontraktach CFD (1–20×)']];
+$('#setBtn').onclick=()=>{const ex=st.tab,cat=st.cat[ex];fieldsTo(ex,cat);const c=cs(ex,cat);$('#setTitle').textContent=`⚙ Ustawienia – ${EXN[ex]} • ${CATN[cat]}`;
+  $('#setGrid').innerHTML=FIELDS.map(([k,l])=>`<label for="f_${k}" style="color:var(--ink)">${l}</label><input id="f_${k}" type="number" step="any" value="${c[k]}">`).join('');
+  $('#sTrend').checked=!!c.trend;$('#sLearn').checked=!!c.learn;$('#sSound').checked=!!c.sound;$('#sFuse').checked=fuses();$('#setErr').textContent='';$('#ownName').hidden=true;$('#setDlg').showModal()};
+function readSet(){const v={};for(const[k]of FIELDS){v[k]=parseFloat($('#f_'+k).value)}
+  if(!(v.amount>0&&v.tp>0&&v.sl>0&&v.itv>=3&&v.entry>=0&&v.cooldown>=0&&v.max_trades>=1&&v.loss_limit>=0&&v.trend_n>=2&&v.reserve>=0&&v.reserve<=100&&v.lev>=1&&v.lev<=20)){$('#setErr').textContent='Sprawdź liczby: kwota, TP, SL > 0; co najmniej 3 s; skarbiec 0–100%; dźwignia 1–20.';return null}v.lev=Math.round(v.lev);
+  return{...v,trend:+$('#sTrend').checked,learn:+$('#sLearn').checked,sound:+$('#sSound').checked}}
+$('#setGrid').addEventListener('input',()=>$('#setErr').textContent='');
+$('#setSave').onclick=()=>{const v=readSet();if(!v)return;store.set('bezpieczniki',$('#sFuse').checked?1:0);const ex=st.tab,cat=st.cat[ex];Object.assign(cs(ex,cat),v);saveCS();fieldsFrom(ex,cat);say(`Czekam – zapisałem ustawienia ${CATN[cat]} (${EXN[ex]}).`);$('#setDlg').close()};
+$('#setOwn').onclick=()=>{if(readSet()){$('#ownName').hidden=false;$('#ownIn').focus()}};
+$('#ownOk').onclick=()=>{const v=readSet(),n=$('#ownIn').value.trim();if(!v)return;if(!n){$('#setErr').textContent='Wpisz nazwę strategii.';return}
+  const ex=st.tab,cat=st.cat[ex],k=ex+':'+cat;(OWN[k]=OWN[k]||{})[n]=v;store.set('own',OWN);Object.assign(cs(ex,cat),v);saveCS();fieldsFrom(ex,cat);stratOptions();say(`Czekam – zapisałem własną strategię „${n}”.`);$('#setDlg').close()};
+$('#setClose').onclick=()=>$('#setDlg').close();
+$('#brainBtn').onclick=()=>{const ex=st.tab,sym=st.sel[ex],mine=moves.filter(m=>m.ex===ex);let t=`Zapamiętane ruchy na ${EXN[ex]}: ${mine.length}\n\n`;
+  t+=schematy()+'\n';
+  t+='Ostatnie ruchy:\n'+(mine.slice(-25).reverse().map(m=>new Date(m.t).toLocaleString('pl-PL')+'  '+m.msg).join('\n')||'brak');
+  $('#brainTxt').textContent=t;$('#brainDlg').showModal()};
+$('#brainReset').onclick=()=>{Object.keys(BRAIN).filter(k=>k.startsWith(st.tab+':')).forEach(k=>delete BRAIN[k]);store.set('brain',BRAIN);say('Czekam – wyzerowałem naukę bota.');$('#brainDlg').close()};
+$('#brainClose').onclick=()=>$('#brainDlg').close();
+$('#brainCopy').onclick=()=>navigator.clipboard.writeText(schematy()).then(()=>$('#brainMsg').textContent='Skopiowano schematy.').catch(()=>$('#brainMsg').textContent='Nie można skopiować – zaznacz tekst ręcznie.');
+$('#brainFile').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([schematy()],{type:'text/plain'}));a.download='nauczone_schematy.txt';document.body.appendChild(a);a.click();a.remove();$('#brainMsg').textContent='Pobieram nauczone_schematy.txt – jeśli plik nie pojawił się w Pobranych, użyj „Kopiuj”.'}catch(e){$('#brainMsg').textContent='Ta przeglądarka nie pozwala pobrać pliku – użyj „Kopiuj”.'}};
+$('#vaultBtn').onclick=()=>{$('#vaultInfo').textContent=`W skarbcu ${EXN[st.tab]}: ${f2(st.vault[st.tab])} USD (DEMO).`;$('#vaultIn').value='';$('#vaultErr').textContent='';$('#vaultDlg').showModal()};
+$('#vaultOk').onclick=()=>{const v=parseFloat($('#vaultIn').value),ex=st.tab;if(!(v>0)){$('#vaultErr').textContent='Wpisz kwotę większą od zera.';return}if(v>st.vault[ex]){$('#vaultErr').textContent='W skarbcu nie ma tyle.';return}
+  st.vault[ex]-=v;saveAll();say(`Czekam – zapisałem wypłatę ${f2(v)} ze skarbca.`);$('#vaultDlg').close();renderEx()};
+$('#vaultIn').oninput=()=>$('#vaultErr').textContent='';$('#vaultClose').onclick=()=>$('#vaultDlg').close();
+
+/* ---------- Trading 212 DEMO ---------- */
+const WATCH=[I('NVDA','AKCJA',180),I('AAPL','AKCJA',250),I('MSFT','AKCJA',480),I('VUAA (S&P 500 ETF)','ETF',110),I('VWCE (All-World ETF)','ETF',140),I('TSLA','AKCJA',400)];
+let T=store.get('t212',{cash:1000,pos:{},start:1000});let tBot=null;const tIt=s=>WATCH.find(w=>w.sym===s);
+$('#tSym').innerHTML=WATCH.map(w=>`<option>${esc(w.sym)}</option>`).join('');
+const tTotal=()=>T.cash+Object.entries(T.pos).reduce((a,[s,p])=>a+p.qty*tIt(s).px,0);
+function tTradeDemo(sym,side,qty,why=''){const it=tIt(sym),p=T.pos[sym];
+  if(side==='buy'){const cost=qty*it.px*1.0015;if(cost>T.cash){$('#tStatus').textContent='Czekam – za mało gotówki DEMO.';return}T.cash-=cost;
+    T.pos[sym]=p?{qty:p.qty+qty,avg:(p.qty*p.avg+qty*it.px)/(p.qty+qty)}:{qty,avg:it.px};const m=`Kupiłem ${f2(qty)} × ${sym} po ${f2(it.px)}`;remember({ex:'t212',side:'buy',sym,price:it.px,msg:m});say(m,'buy',true);$('#tStatus').textContent=m}
+  else{if(!p){$('#tStatus').textContent='Czekam – brak pozycji do sprzedaży.';return}const q=Math.min(qty,p.qty),pnl=q*(it.px-p.avg),ch=(it.px/p.avg-1)*100;T.cash+=q*it.px*0.9985;p.qty-=q;if(p.qty<1e-9)delete T.pos[sym];let m,k;
+    if(pnl>=0){const add=pnl*(parseFloat($('#tRsv').value)||0)/100;st.vault.t212+=add;T.cash-=add;m=`Sprzedałem ${f2(q)} × ${sym} – zysk +${f2(pnl)} (${f2(ch)}%)${add>0?' • do skarbca '+f2(add):''}${why}`;k='sell';if(pnl>0)winSound()}
+    else{m=`Sprzedałem ${f2(q)} × ${sym} (${f2(ch)}%) – strata −${f2(-pnl)}${why}`;k='loss'}
+    remember({ex:'t212',side:'sell',sym,price:it.px,pnl,msg:m});say(m,k,true);$('#tStatus').textContent=m}
+  store.set('t212',T);saveAll();renderT()}
+function renderT(){tModeUI();const LV=isLive('t212'),tot=LV?TL.total:tTotal(),d=LV?TL.ppl:tot+st.vault.t212-T.start;
+  $('#tTotal').textContent=f2(tot)+' '+(LV?TL.ccy:'USD');$('#tDay').textContent=(d>=0?'+':'')+f2(d);$('#tDay').className='v '+(d>=0?'up':'dn');$('#tRes').textContent=f2(st.vault.t212)+' USD';
+  $('#tBot').textContent=tBot?'co 5 s':'—';$('#tBotBtn').textContent=tBot?'■ ZATRZYMAJ BOTA':'▶ URUCHOM BOTA';
+  $('#tiles').innerHTML=WATCH.map(w=>{const h=w.hist.map(x=>x[1]),ch=(w.px/h[0]-1)*100,lo=Math.min(...h),hi=Math.max(...h),sp=hi-lo||1;
+    const pts=h.map((p,i)=>`${(200*i/Math.max(1,h.length-1)).toFixed(1)},${(50-46*(p-lo)/sp).toFixed(1)}`).join(' ');
+    return `<div class="panel tile"><div class="h"><span>${esc(w.sym)}</span><span class="${ch>=0?'up':'dn'}">${ch>=0?'+':''}${f2(ch)}%</span></div><div style="font-size:20px;font-weight:700">${f2(w.px)} USD</div><svg viewBox="0 0 200 54" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${ch>=0?'#27b36b':'#c8323c'}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg></div>`}).join('');
+  $('#tPos').innerHTML=Object.entries(LV?TL.pos:T.pos).map(([s,p])=>{const it=tIt(s)||{px:p.cur||p.avg},r=(it.px/p.avg-1)*100;return `<tr><td>${esc(s)}</td><td class="r">${f2(p.qty)}</td><td class="r">${f2(p.avg)}</td><td class="r">${f2(it.px)}</td><td class="r ${r>=0?'up':'dn'}">${r>=0?'+':''}${f2(r)}%</td></tr>`}).join('')||'<tr><td colspan="5" class="empty">Czekam – brak otwartych pozycji.</td></tr>'}
+let tLast='qty';
+function tSync(){const it=tIt($('#tSym').value);if(!it)return;const a=document.activeElement;
+  if(tLast==='qty'){if(a!==$('#tCash')){const q=+$('#tQty').value||0;$('#tCash').value=q?(q*it.px).toFixed(2):''}}else if(a!==$('#tQty')){const c=+$('#tCash').value||0;$('#tQty').value=c?(Math.floor(c/it.px*100)/100):''}}
+$('#tQty').addEventListener('input',()=>{tLast='qty';tSync()});$('#tCash').addEventListener('input',()=>{tLast='cash';tSync()});$('#tSym').addEventListener('change',tSync);setInterval(tSync,2000);
+$('#tBuy').onclick=()=>{const q=parseFloat($('#tQty').value);q>=0.01?tTrade($('#tSym').value,'buy',q):$('#tStatus').textContent='Podaj ilość ≥ 0,01.'};
+$('#tSell').onclick=()=>{const q=parseFloat($('#tQty').value);q>=0.01?tTrade($('#tSym').value,'sell',q,' (ręcznie)'):$('#tStatus').textContent='Podaj ilość ≥ 0,01.'};
+$('#tReset').onclick=()=>{T={cash:1000,pos:{},start:1000};st.vault.t212=0;store.set('t212',T);saveAll();say('Czekam – konto DEMO Trading 212 wyzerowane.');renderT()};
+$('#tBotBtn').onclick=()=>{if(tBot){clearInterval(tBot);tBot=null;store.set('tRun',0);say('Czekam – bot Trading 212 zatrzymany.');return renderT()}
+  const tp=parseFloat($('#tTp').value),sl=parseFloat($('#tSl').value);if(!(tp>0&&sl>0)){$('#tStatus').textContent='Podaj TP i SL większe od zera.';return}
+  tBot=setInterval(()=>{if(tBusy)return;const LV=isLive('t212');for(const w of WATCH){const p=(LV?TL.pos:T.pos)[w.sym];if(p){const ch=(w.px/p.avg-1)*100;if(ch>=tp){tTrade(w.sym,'sell',p.qty,' [TAKE PROFIT]');return}else if(ch<=-sl){tTrade(w.sym,'sell',p.qty,' [STOP LOSS]');return}}
+    else if(w.hist.length>10&&w.px<w.hist[w.hist.length-10][1]*0.995&&(LV?TL.cash>5:T.cash>tTotal()*0.4)){tTrade(w.sym,'buy',Math.max(0.01,Math.floor(Math.min(100,LV?TL.cash*0.95:100)/w.px*100)/100),' (po spadku)');return}}},5000);
+  store.set('tRun',1);say(`Czekam – bot Trading 212 ${isLive('t212')?'LIVE':'DEMO'} pilnuje rynku (TP +${tp}%, SL −${sl}%).`);renderT()};
+
+/* ---------- Trading 212 LIVE ---------- */
+const TT={'NVDA':['NVDA_US_EQ','NVDA'],'AAPL':['AAPL_US_EQ','AAPL'],'MSFT':['MSFT_US_EQ','MSFT'],'VUAA (S&P 500 ETF)':['VUAAl_EQ','VUAA.L'],'VWCE (All-World ETF)':['VWCEd_EQ','VWCE.DE'],'TSLA':['TSLA_US_EQ','TSLA']};
+WATCH.forEach(w=>{const m=TT[w.sym];if(m){w.t=m[0];w.y=m[1]}});
+let TL={cash:0,total:0,ppl:0,ccy:'',pos:{}},tBusy=false;
+async function t212(method,path,body){const K=needKeys('t212');
+  return http(method,'https://live.trading212.com/api/v0'+path,{body:body?JSON.stringify(body):undefined,headers:{Authorization:'Basic '+btoa(K.k+':'+K.s),'Content-Type':'application/json'}})}
+async function yQuote(w){const j=await http('GET',`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(w.y)}?range=1d&interval=1m`);const m=j.chart.result[0].meta;let px=+m.regularMarketPrice;if(m.currency==='GBp')px/=100;return px}
+async function tRefresh(show){
+  try{let s;try{s=await t212('GET','/equity/account/summary');TL.total=+s.totalValue||0;TL.cash=+((s.cash||{}).availableToTrade)||0;TL.ccy=s.currency||TL.ccy||''}
+    catch(e){if(/HTTP 40[13]/.test(e.message))throw e;const c=await t212('GET','/equity/account/cash');TL.total=+c.total||0;TL.cash=+c.free||0;TL.ppl=+c.ppl||0}
+    const P={};let ppl=0;for(const p of (await t212('GET','/equity/positions'))||[]){const inst=p.instrument||{},tk=p.ticker||inst.ticker,w=WATCH.find(x=>x.t===tk);
+      const q=+p.quantity||0,avail=p.quantityAvailableForTrading!=null?+p.quantityAvailableForTrading:q,avg=+(p.averagePrice??p.averagePricePaid)||0,cur=+p.currentPrice||avg;
+      const pl=+(p.ppl??(p.walletImpact||{}).unrealizedProfitLoss)||0;ppl+=pl;P[w?w.sym:tk]={qty:q,sq:avail,avg,cur,t:tk};if(w&&cur>0)push(w,cur)}
+    TL.pos=P;if(s)TL.ppl=ppl;
+    for(const w of WATCH)if(!P[w.sym]&&w.y){try{const v=await yQuote(w);if(v>0)push(w,v)}catch(e){}}
+    const m=`portfel TRADING 212 (LIVE): wartość ${f2(TL.total)} ${TL.ccy}, wolne ${f2(TL.cash)} ${TL.ccy}, pozycje ${Object.keys(P).length}`;$('#tWalletTxt').textContent='✔ '+m;if(show)say('Czekam – '+m)}
+  catch(e){$('#tWalletTxt').textContent='⚠ '+(e.message||e)}
+  if(st.tab==='t212')renderT()}
+setInterval(()=>{if(isLive('t212')&&keyOf('t212').k)tRefresh(false)},15000);
+async function tTrade(sym,side,qty,why=''){if(!isLive('t212'))return tTradeDemo(sym,side,qty,why);if(tBusy)return;tBusy=true;
+  const it=tIt(sym)||{px:0},p=TL.pos[sym],tk=(p&&p.t)||it.t;
+  try{if(!tk)throw new Error('brak tickera Trading 212 dla '+sym+'.');let q=Math.floor(qty*100)/100;
+    if(side==='sell'){if(!p)throw new Error('brak pozycji '+sym+' na koncie.');q=Math.min(q,Math.floor((p.sq??p.qty)*100)/100);if(!(q>0))throw new Error('akcje są w Pie albo zablokowane – nie można ich sprzedać.')}
+    if(!(q>=0.01))throw new Error('ilość musi być co najmniej 0,01.');
+    await t212('POST','/equity/orders/market',{ticker:tk,quantity:side==='sell'?-q:q});const px=(p&&p.cur)||it.px;let m,k;
+    if(side==='buy'){m=`Kupiłem ${f2(q)} × ${sym} po ok. ${f2(px)}${why} (LIVE)`;k='buy';remember({ex:'t212',side:'buy',sym,price:px,msg:m,live:1})}
+    else{const pnl=q*(px-p.avg),ch=(px/p.avg-1)*100;if(pnl>=0){const add=pnl*(parseFloat($('#tRsv').value)||0)/100;st.vault.t212+=add;saveAll();m=`Sprzedałem ${f2(q)} × ${sym} – zysk +${f2(pnl)} (${f2(ch)}%)${add>0?' • do skarbca '+f2(add):''}${why} (LIVE)`;k='sell';if(pnl>0)winSound()}
+      else{m=`Sprzedałem ${f2(q)} × ${sym} (${f2(ch)}%) – strata −${f2(-pnl)}${why} (LIVE)`;k='loss'}remember({ex:'t212',side:'sell',sym,price:px,pnl,msg:m,live:1})}
+    say(m,k,true);$('#tStatus').textContent=m;setTimeout(()=>tRefresh(false),2500)}
+  catch(e){$('#tStatus').textContent='⚠ '+(e.message||e)}finally{tBusy=false}}
+function tModeUI(){const L=isLive('t212');$('#tmDemo').className='cb '+(L?'felt':'gold');$('#tmLive').className='cb '+(L?'red':'felt');$('#tKeyBox').hidden=!L;$('#tReset').hidden=L;
+  const K=keyOf('t212');if(document.activeElement!==$('#tKey')&&document.activeElement!==$('#tSec')){$('#tKey').value=K.k||'';$('#tSec').value=K.s||''}
+  $('#tInfo').textContent=L?'LIVE: prawdziwe zlecenia rynkowe na Twoim koncie Trading 212 (Ustawienia → API w aplikacji T212: klucz z uprawnieniami do konta, pozycji i zleceń). Zlecenia poza sesją giełdy czekają na jej otwarcie.'
+    :'DEMO: konto 24/7 na symulowanych cenach, bez prawdziwych pieniędzy.'}
+$('#tmDemo').onclick=()=>{if(tBot)return $('#tStatus').textContent='⚠ Zatrzymaj bota, żeby zmienić tryb.';setMode('t212','demo')};
+$('#tmLive').onclick=()=>{if(tBot)return $('#tStatus').textContent='⚠ Zatrzymaj bota, żeby zmienić tryb.';setMode('t212','live');if(keyOf('t212').k)tRefresh(true)};
+$('#tkSave').onclick=()=>{if(!$('#tKey').value.trim()||!$('#tSec').value.trim())return $('#tWalletTxt').textContent='⚠ Wpisz API Key i API Secret.';saveKeys('t212',$('#tKey').value,$('#tSec').value,$('#tRem').checked);tRefresh(true)};
+$('#tWallet').onclick=()=>{if(isLive('t212'))return tRefresh(true);const m=`portfel TRADING 212 (DEMO): gotówka ${f2(T.cash)} USD, razem ${f2(tTotal())} USD, skarbiec ${f2(st.vault.t212)} USD`;$('#tWalletTxt').textContent='✔ '+m;say('Czekam – '+m)};
+
+/* ---------- konto ---------- */
+$('#accBtn').onclick=()=>{$('#accInfo').textContent=`Zalogowano: ${LOGIN===GUEST?'gość (bez konta)':LOGIN}`;$('#accCode').hidden=true;$('#accCopy').hidden=true;$('#accFile').hidden=true;$('#accMsg').textContent='';$('#accDlg').showModal()};
+$('#accExport').onclick=()=>{if(LOGIN===GUEST){$('#accMsg').textContent='Gość nie ma hasła – utwórz konto przy logowaniu, żeby je współdzielić.';return}
+  $('#accCode').value=exportAccount(LOGIN);$('#accCode').hidden=false;$('#accCopy').hidden=false;$('#accFile').hidden=false};
+$('#accCopy').onclick=()=>navigator.clipboard.writeText($('#accCode').value).then(()=>$('#accMsg').textContent='Skopiowano kod konta.').catch(()=>{$('#accCode').select();$('#accMsg').textContent='Zaznaczono kod – skopiuj go ręcznie.'});
+$('#accFile').onclick=()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('#accCode').value],{type:'text/plain'}));a.download=LOGIN+'.norsok';document.body.appendChild(a);a.click();a.remove();$('#accMsg').textContent='Pobieram '+LOGIN+'.norsok – jeśli plik nie pojawił się w Pobranych, użyj „Kopiuj kod”.'}catch(e){$('#accMsg').textContent='Nie można pobrać pliku – użyj „Kopiuj kod”.'}};
+$('#accLogout').onclick=()=>location.reload();$('#accClose').onclick=()=>$('#accDlg').close();
+
+/* ---------- zakładki i pętle ---------- */
+function show(tab){if(st.tab!=='t212'&&DATA[st.tab])fieldsTo(st.tab,st.cat[st.tab]);st.tab=tab;store.set('tab',tab);
+  $$('.tabs .cb').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===tab));$('#t212View').hidden=tab!=='t212';$('#exView').hidden=tab==='t212';
+  if(tab==='t212')return renderT();fieldsFrom(tab,st.cat[tab]);stratOptions();status(st.auto[tab]?`Czekam – automat pilnuje ${st.auto[tab].sym}.`:'Czekam – zaznacz instrument w tabeli.','wait');renderEx();update(curList(tab)).then(renderEx)}
+$$('.tabs .cb').forEach(b=>b.onclick=()=>show(b.dataset.tab));
+setInterval(async()=>{if(DATA[st.tab]){const ex=st.tab,L=new Set(curList(ex));Object.keys(st.acct[ex].pos).forEach(s=>{const i=findIt(ex,s);if(i)L.add(i)});await update([...L]);renderEx()}},5000);
+setInterval(()=>{if(!isLive('t212'))WATCH.forEach(w=>push(w,sim(w,0.004)));if(st.tab==='t212')renderT()},2000);
+moves.slice(-20).forEach(m=>logLine(m.msg,m.side==='buy'?'buy':m.pnl>=0?'sell':'loss',m.t));
+say(moves.length?`Czekam – pamiętam ruchy z poprzednich sesji: ${moves.length}.`:'Czekam – wybierz giełdę, kategorię i instrument. Tryb DEMO albo LIVE (prawdziwe zlecenia) przełączasz na każdej zakładce.');
+show(st.tab);
+// 24/7: po ponownym otwarciu aplikacji automaty same ruszają dalej (zatrzymuje je tylko przycisk ZATRZYMAJ)
+setTimeout(()=>{try{const back=st.tab,R=store.get('running',{});
+  for(const[ex,r]of Object.entries(R)){if(!EXN[ex]||st.auto[ex])continue;show(ex);if(r.cat&&st.cat[ex]!==r.cat){st.cat[ex]=r.cat;fieldsFrom(ex,r.cat)}st.sel[ex]=r.sym;$('#autoBtn').click()}
+  if(store.get('tRun',0)&&!tBot){show('t212');$('#tBotBtn').click()}show(back)}catch(e){}},1500);
+}
+</script>
+</body>
+</html>

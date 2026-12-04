@@ -1,0 +1,31 @@
+NORSOK – ANDROID na GitHub (wszystko do wklejenia)
+===================================================
+
+SPOSÓB 1 – wgranie całego folderu (najprościej, z komputera)
+ 1. Rozpakuj NORSOK_GitHub_Android.zip.
+ 2. Na GitHubie: nowe repozytorium (np. NORSOK-Android) → "uploading an existing file".
+ 3. Otwórz rozpakowany folder, Ctrl+A i przeciągnij wszystko na stronę → "Commit changes".
+ 4. Zakładka Actions → "Buduj aplikację Android (APK)" → Run workflow.
+ 5. Po ok. 5 min: kliknij zielone zadanie → na dole "Artifacts" → NORSOK-Android → w środku NORSOK.apk.
+
+SPOSÓB 2 – wklejanie (np. z telefonu) – wystarczą DWA pliki
+ 1. Wgraj sam plik index.html (Add file → Upload files).
+ 2. Add file → Create new file.
+    W nazwie pliku wpisz dokładnie:   .github/workflows/build-android.yml
+    (ukośniki same utworzą foldery).
+ 3. Otwórz plik WKLEJ_build-android.yml.txt, zaznacz wszystko, skopiuj i wklej w okno edytora → "Commit changes".
+ 4. Actions → "Buduj aplikację Android (APK)" → Run workflow.
+ Ikony zrobią się same (jeśli wgrasz też ikona_norsok.png – użyje Twojej ikony NORSOK).
+
+Telefon bez APK (strona/PWA):
+ Settings → Pages → Branch: main / (root) → Save. Po minucie otwórz link w Chrome na telefonie → ⋮ → "Zainstaluj aplikację".
+
+Instalacja APK na telefonie: pobierz NORSOK.apk, otwórz, zezwól na instalację z tego źródła.
+
+TRYB LIVE (prawdziwe pieniądze) – tylko w aplikacji APK
+ 1. Zakładka giełdy → LIVE → wpisz API Key i Secret → „Zapisz klucze” → pokaże się portfel.
+ 2. Binance: API Management → zaznacz „Enable Spot & Margin Trading” (CFD: „Enable Futures”), IP: Unrestricted.
+    Kraken: Settings → API → uprawnienia „Query Funds” i „Create & Modify Orders” (najlepiej osobny klucz tylko dla telefonu).
+    Trading 212: Ustawienia → API → wygeneruj klucz (API Key + Secret) z uprawnieniami do konta, pozycji i zleceń.
+ 3. Uruchom bota. Zatrzymuje go tylko przycisk ZATRZYMAJ.
+ Nie używaj tego samego klucza Kraken jednocześnie na komputerze i telefonie (licznik nonce).
